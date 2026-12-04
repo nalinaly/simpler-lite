@@ -7,6 +7,6 @@ bash "$root/tools/build_kernel.sh" "$out" "${JOBS:-6}"
 bash "$root/tools/build_launcher.sh" "$out"
 tmp=$(mktemp -d "$out/model.XXXXXX")
 trap 'rm -r "$tmp"' EXIT
-gzip -dc "$root/model/c2a_128k.bin.gz" > "$tmp/model.bin"
+cp "$root/model/c2a_128k.bin" "$tmp/model.bin"
 mv "$tmp/model.bin" "$out/model.bin"
 printf '构建完成 %s\n' "$out"

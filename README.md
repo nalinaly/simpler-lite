@@ -22,7 +22,7 @@ build/lite_run --example build/model.bin build/c2a_full.o "${TASK_DEVICE:-${DEVI
 
 - 设备从 [MIX 入口](src/mix_entry.cpp) 进入仓内的 [Percounter 日历循环](src/scheduler/calendar_loop.h)，按各核的 PGO 排布执行任务。业务分发在 [lite_lane_loop.h](src/lite_lane_loop.h)。
 - [业务函数表](src/kernels/sources.tsv) 列出编号、AIC/AIV 角色和实现文件。93 个向量函数同时保留 VPTO 文本 `.pto` 和对应的 LLVM IR `.ll`。默认构建把 `.ll` 直接交给 Bisheng，其余 C++ 由 CCEC 编译。
-- [仓内头文件的来源和许可证](third_party/README.md) 记录本版使用的源码范围。[调度模型](model/c2a_128k.bin.gz) 含预训练日历、张量描述符及地址重定位表。
+- [仓内头文件的来源和许可证](third_party/README.md) 记录本版使用的源码范围。[调度模型](model/c2a_128k.bin) 以未压缩二进制保存，含预训练日历、张量描述符及地址重定位表。构建时直接复制为 `build/model.bin`。
 
 ## 在 C++ 中调用
 
