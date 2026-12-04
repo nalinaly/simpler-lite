@@ -1,0 +1,124 @@
+{
+  "_score_prepare": {
+    "core": "aiv",
+    "source": "native/lightning_indexer.cpp"
+  },
+  "_compress_plan": {
+    "core": "aiv",
+    "source": "native/compress_plan.cpp"
+  },
+  "hc_attention_input": {
+    "core": "aiv",
+    "source": "aiv/hc_attention_input.cpp",
+    "vpto": "vpto/hc_attention_input"
+  },
+  "proj_q_a": {
+    "core": "aic",
+    "source": "aic/proj_q_a.cpp"
+  },
+  "q_norm_quant": {
+    "core": "aiv",
+    "source": "aiv/q_norm_quant.cpp",
+    "vpto": "vpto/q_norm_quant"
+  },
+  "idx_q_fused_reg_aic": {
+    "core": "aic",
+    "source": "aic/idx_q_fused_reg_aic.cpp"
+  },
+  "idx_q_fused_reg_aiv": {
+    "core": "aiv",
+    "source": "aiv/idx_q_fused_reg_aiv.cpp",
+    "vpto": "vpto/idx_q_fused_reg"
+  },
+  "c2a_current_hidden_pair": {
+    "core": "aic",
+    "source": "aic/c2a_current_hidden_pair.cpp"
+  },
+  "_compress_rows": {
+    "core": "aiv",
+    "source": "aiv/_compress_rows.cpp",
+    "vpto": "vpto/_compress_rows"
+  },
+  "_index_key_owner_cube": {
+    "core": "aic",
+    "source": "aic/_index_key_owner_cube.cpp"
+  },
+  "_index_key_owner_vector": {
+    "core": "aiv",
+    "source": "aiv/_index_key_owner_vector.cpp",
+    "vpto": "vpto/_index_key_owner_group"
+  },
+  "qb_early_aic": {
+    "core": "aic",
+    "source": "aic/qb_early_aic.cpp"
+  },
+  "qb_early_aiv": {
+    "core": "aiv",
+    "source": "aiv/qb_early_aiv.cpp",
+    "vpto": "vpto/qb_early"
+  },
+  "_batched_index_score_aic": {
+    "core": "aic",
+    "source": "native/index_score.cpp"
+  },
+  "_batched_index_score_aiv": {
+    "core": "aiv",
+    "source": "native/index_score.cpp"
+  },
+  "_deepseek_select": {
+    "core": "aiv",
+    "source": "native/lightning_indexer.cpp"
+  },
+  "qb_plain": {
+    "core": "aic",
+    "source": "aic/qb_plain.cpp"
+  },
+  "proj_kv": {
+    "core": "aic",
+    "source": "aic/proj_kv.cpp"
+  },
+  "norm_rope_publish": {
+    "core": "aiv",
+    "source": "aiv/norm_rope_publish.cpp",
+    "vpto": "vpto/norm_rope_publish"
+  },
+  "hc_post": {
+    "core": "aiv",
+    "source": "aiv/hc_post.cpp",
+    "vpto": "vpto/hc_post"
+  },
+  "hc_rms": {
+    "core": "aiv",
+    "source": "aiv/hc_rms.cpp"
+  },
+  "hc_linear": {
+    "core": "aic",
+    "source": "aic/hc_linear.cpp"
+  },
+  "mhc_sinkhorn": {
+    "core": "aiv",
+    "source": "aiv/mhc_sinkhorn.cpp",
+    "vpto": "vpto/mhc_sinkhorn"
+  },
+  "_flash_attention_wvo_aic": {
+    "core": "aic",
+    "source": "flash_mla/entry_wvo.cpp"
+  },
+  "_flash_attention_wvo_aiv": {
+    "core": "aiv",
+    "source": "flash_mla/entry_wvo.cpp"
+  },
+  "_native_wv_o_hc_aic": {
+    "core": "aic",
+    "source": "native/wv_hc_entry.cpp"
+  },
+  "_native_wv_o_hc_aiv": {
+    "core": "aiv",
+    "source": "native/wv_hc_entry.cpp"
+  },
+  "_ffn_owned_pair": {
+    "core": "aiv",
+    "source": "aiv/_ffn_owned_pair.cpp",
+    "vpto": "vpto/_ffn_owned_pair"
+  }
+}

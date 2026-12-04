@@ -1,0 +1,45 @@
+// pypto.reg_auto_sync: true
+module attributes {pto.target_arch = "a5", pto.backend = "vpto"} {
+  func.func @__pypto_vf_q_norm_quant_13(%arg0: !pto.ptr<bf16, ub>) attributes {pto.aiv} {
+    %c10240_index = arith.constant 10240 : index
+    %c10304_index = arith.constant 10304 : index
+    %c93696_index = arith.constant 93696 : index
+    %c0_index = arith.constant 0 : index
+    %c1_index = arith.constant 1 : index
+    %c8_index = arith.constant 8 : index
+    %c20_index = arith.constant 20 : index
+    %c64_index = arith.constant 64 : index
+    %c1280_index = arith.constant 1280 : index
+    %capture_typed0 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<f32, ub>
+    %capture0 = pto.addptr %capture_typed0, %c10240_index : <f32, ub>, index -> <f32, ub>
+    %capture_typed1 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<f32, ub>
+    %capture1 = pto.addptr %capture_typed1, %c10304_index : <f32, ub>, index -> <f32, ub>
+    %capture2 = pto.addptr %arg0, %c93696_index : <bf16, ub>, index -> <bf16, ub>
+    pto.vecscope {
+      %apply_full_inline31842__ssa_v0 = pto.vmi.pset "PAT_ALL" : !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":192:9)
+      %reloaded_inverses_inline31843__ssa_v0 = pto.vmi.vload %capture0[%c0_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":193:9)
+      %first_only_inline31844__ssa_v0 = pto.vmi.create_mask %c1_index : index -> !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":194:9)
+      scf.for %norm_row_inline31845__idx_v0 = %c0_index to %c8_index step %c1_index {
+        %1 = arith.index_cast %norm_row_inline31845__idx_v0 : index to i32 loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":196:13)
+        %0 = builtin.unrealized_conversion_cast %1 : i32 to ui32 loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":196:13)
+        %inverse_index_inline31846__ssa_v0 = pto.vmi.vbrc %0 : ui32 -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":196:13)
+        %selected_inverse_inline31847__ssa_v0 = pto.vmi.vselr %reloaded_inverses_inline31843__ssa_v0, %inverse_index_inline31846__ssa_v0 : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xui32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":197:13)
+        %scalar_inverse_inline31848__ssa_v0 = pto.vmi.vcmax %selected_inverse_inline31847__ssa_v0, %first_only_inline31844__ssa_v0 : !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":198:13)
+        %row_inverse_inline31849__ssa_v0 = pto.vmi.vbrc %scalar_inverse_inline31848__ssa_v0 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":199:13)
+        scf.for %chunk_inline31850__idx_v0 = %c0_index to %c20_index step %c1_index {
+          %2 = arith.muli %chunk_inline31850__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":201:17)
+          %3 = arith.muli %norm_row_inline31845__idx_v0, %c1280_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":202:17)
+          %4 = arith.addi %3, %2 : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":202:17)
+          %normalized_value_inline31853__ssa_v0 = pto.vmi.vload %capture1[%4] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":203:17)
+          %gamma_raw_inline31854__ssa_v0 = pto.vmi.vload %capture2[%2] : !pto.ptr<bf16, ub>, index -> !pto.vmi.vreg<64xbf16> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":204:17)
+          %gain_inline31855__ssa_v0 = pto.vmi.vcvt %gamma_raw_inline31854__ssa_v0 : !pto.vmi.vreg<64xbf16> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":205:17)
+          %normalized_value_v1_inline31856__ssa_v0 = pto.vmi.vmul %normalized_value_inline31853__ssa_v0, %row_inverse_inline31849__ssa_v0, %apply_full_inline31842__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":206:17)
+          %normalized_value_v2_inline31857__ssa_v0 = pto.vmi.vmul %normalized_value_v1_inline31856__ssa_v0, %gain_inline31855__ssa_v0, %apply_full_inline31842__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":207:17)
+          %rounded_inline31858__ssa_v0 = pto.vmi.vcvt %normalized_value_v2_inline31857__ssa_v0 {rounding = "R", saturate = "NOSAT"} : !pto.vmi.vreg<64xf32> -> !pto.vmi.vreg<64xbf16> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":208:17)
+          pto.vmi.vstore %rounded_inline31858__ssa_v0, %arg0[%4] : !pto.vmi.vreg<64xbf16>, !pto.ptr<bf16, ub>, index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":209:17)
+        }
+      }
+    }
+    return
+  }
+}

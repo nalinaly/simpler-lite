@@ -1,0 +1,28 @@
+// pypto.reg_auto_sync: true
+module attributes {pto.target_arch = "a5", pto.backend = "vpto"} {
+  func.func @__pypto_vf_norm_rope_publish_41(%arg0: !pto.ptr<ui8, ub>, %arg1: index) attributes {pto.aiv} {
+    %c8192_index = arith.constant 8192 : index
+    %c0_index = arith.constant 0 : index
+    %c1_index = arith.constant 1 : index
+    %c16_index = arith.constant 16 : index
+    %c7_i16 = arith.constant 7 : i16
+    %c32_index = arith.constant 32 : index
+    %capture_typed0 = pto.castptr %arg0 : !pto.ptr<ui8, ub> -> !pto.ptr<ui16, ub>
+    %capture0 = pto.addptr %capture_typed0, %c8192_index : <ui16, ub>, index -> <ui16, ub>
+    pto.vecscope {
+      %valid_codes_inline39798__ssa_v0 = pto.vmi.pset "PAT_ALL" : !pto.vmi.mask<16xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1103:13)
+      scf.for %encoded_row_inline39799__idx_v0 = %c0_index to %arg1 step %c1_index {
+        %0 = arith.muli %encoded_row_inline39799__idx_v0, %c16_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1105:17)
+        %words_inline39800__ssa_v0 = pto.vmi.vload %capture0[%0] : !pto.ptr<ui16, ub>, index -> !pto.vmi.vreg<16xui16> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1105:17)
+        %exponents_inline39801__ssa_v0 = pto.vmi.vshrs %words_inline39800__ssa_v0, %c7_i16, %valid_codes_inline39798__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<16xui16>, i16, !pto.vmi.mask<16xpred> -> !pto.vmi.vreg<16xui16> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1106:17)
+        %wide_codes_inline39802__ssa_v0 = pto.vmi.vcvt %exponents_inline39801__ssa_v0 : !pto.vmi.vreg<16xui16> -> !pto.vmi.vreg<16xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1107:17)
+        %signed_inline39803__ssa_v0 = pto.vmi.vinterpret_cast %wide_codes_inline39802__ssa_v0 : !pto.vmi.vreg<16xui32> -> !pto.vmi.vreg<16xsi32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1108:17)
+        %t__tmp_v0 = pto.vmi.vcvt %signed_inline39803__ssa_v0 {saturate = "NOSAT"} : !pto.vmi.vreg<16xsi32> -> !pto.vmi.vreg<16xsi8> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1109:17)
+        %narrow_inline39804__ssa_v0 = pto.vmi.vinterpret_cast %t__tmp_v0 : !pto.vmi.vreg<16xsi8> -> !pto.vmi.vreg<16xui8> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1109:17)
+        %1 = arith.muli %encoded_row_inline39799__idx_v0, %c32_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1110:17)
+        pto.vmi.vstore %narrow_inline39804__ssa_v0, %arg0[%1], %valid_codes_inline39798__ssa_v0 {pmode = "merge"} : !pto.vmi.vreg<16xui8>, !pto.ptr<ui8, ub>, index, !pto.vmi.mask<16xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1110:17)
+      }
+    }
+    return
+  }
+}

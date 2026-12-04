@@ -4,19 +4,38 @@
 
 首版规格为单卡 B16、Dspark=5、每请求 131072 个历史 token、96 行输入容量。它使用原 MPMD 的 `deepinfer_packed` WV/O 权重，以及相同的页表、四块可写缓存、Top512 和六个数值输出。[58 个张量的顺序、类型与布局](model/inputs.json)
 
-## 直接使用板测产物
+## 从源码构建独立 MIX
 
-`prebuilt/a5-cann9.3/` 包含去掉调试信息的 MIX ELF 和已训练好的可重定位模型包。包内是日历、参数描述符和地址重定位表。张量与权重由调用方提供。实测平台为 Linux aarch64、CANN 9.3.0、`Ascend950DT_9581`。
+22 个 task 对应的 AIC/AIV 实现、FlashMLA、原生 C++ 和 93 个 VPTO 文本源文件在 `src/kernels/`。按 [函数与源文件映射](src/kernels/sources.json) 可以从 task 的函数名找到实现。[独立 MIX 入口](src/mix_entry.cpp) 调用 [Percounter 设备调度循环](src/lite_lane_loop.h)。
+
+在 Linux aarch64 上加载 CANN 9.3.0，安装 PTOAS 0.79 并将 `ptoas` 加到 `PATH`。构建需要 Python 3、C++ 编译器和以下三个源码目录的头文件。部署端使用 CANN。
 
 ```bash
 git clone --depth=1 https://github.com/nalinaly/simpler-lite.git
 cd simpler-lite
 source /usr/local/Ascend/cann/set_env.sh
 export LITE_OUT="$PWD/build"
+mkdir -p "$LITE_OUT/deps"
+
+# 获取与模型和调度 ABI 对应的版本
+fetch_source() {
+    git init -q "$3" &&
+    git -C "$3" fetch --depth=1 "$1" "$2" &&
+    git -C "$3" checkout --detach FETCH_HEAD
+}
+fetch_source https://github.com/hw-native-sys/simpler.git 5a03caab6873dbb70227fe10381d5c3e70bf0d7b "$LITE_OUT/deps/simpler"
+fetch_source https://github.com/hw-native-sys/pto-isa.git 01439aa71c1affc1751d60efa55324978bcfc533 "$LITE_OUT/deps/pto-isa"
+fetch_source https://github.com/deepseek-ai/DeepGEMM-Ascend.git fd5d22d85e17d6b47bab5587a53cde4a7c3c7cf7 "$LITE_OUT/deps/DeepGEMM-Ascend"
+export SIMPLER_ROOT="$LITE_OUT/deps/simpler"
+export PTO_ISA_ROOT="$LITE_OUT/deps/pto-isa"
+export DEEPGEMM_ASCEND_ROOT="$LITE_OUT/deps/DeepGEMM-Ascend"
+
+python3 tools/build_kernel.py "$LITE_OUT" --jobs 6
 bash tools/build_launcher.sh "$LITE_OUT"
-gzip -dc prebuilt/a5-cann9.3/c2a_full.o.gz > "$LITE_OUT/c2a_full.o"
-gzip -dc prebuilt/a5-cann9.3/c2a_128k.bin.gz > "$LITE_OUT/model.bin"
+gzip -dc model/c2a_128k.bin.gz > "$LITE_OUT/model.bin"
 ```
+
+已有这三个版本的源码时，可直接设置对应的路径。`build_kernel.py` 从源码编译 `c2a_full.o` 和带逐成员计时的 `c2a_trace.o`，二者共用本次编译的业务核。随仓的 `model/c2a_128k.bin.gz` 是 B16、128K 已训练的 PGO 调度数据，包含日历、张量描述符和地址重定位表。可按下文重新训练生成。权重和输入由调用方提供。
 
 业务侧在已建立的 ACL device context 中创建一个 `lite::Program`，把 `src/program.cpp` 编进调用方并链接 `ascendcl`、`runtime`。调用示意如下，`buffers` 为上述 58 个张量的设备地址。
 
@@ -53,15 +72,15 @@ task-submit --device auto --device-num 1 \
 ## 执行方式
 
 - 训练和导出在同一原 MPMD Worker 中完成。`tools/export_plan.cpp` 在训练停止后读取该 callable 的热 `CalendarPlan`，用上游 `build_range_calendar(..., enable_peer_hints=false)` 构造日历。模型包中的函数、张量和通知地址均可重新绑定。
-- 构建时使用固定版本 Simpler 的设备端 `percounter_calendar_loop`。将原来通过加载地址调用业务函数的一处替换成对本镜像内符号的分发；每个逻辑 block 的执行位置和顺序、输入等待、MIX 领队、SSBUF 放行和完成发布仍由上游日历解释器执行。核函数按各自 AIC/AIV 架构编译，VPTO 辅助函数一起链接。
+- 设备端使用固定版本 Simpler 的 `percounter_calendar_loop`。独立入口通过 `run_member` 调用链接进本镜像的业务函数。每个逻辑 block 的执行位置和顺序、输入等待、MIX 领队、SSBUF 放行和完成发布仍由上游日历解释器执行。核函数按各自 AIC/AIV 架构编译，VPTO 辅助函数一起链接。
 - 调用入口由 96 核分摊清零本轮 CntNotify，每簇 V0 初始化 SSBUF，经过一次满核硬同步后进入日历。原 peer DMB 提醒替换为上游已有的 CntNotify 定期复查：这些等待行首次立即检查，未就绪再按 300 个 SYS_CNT tick 复查。对于 `sync_start` 的 FlashMLA、WV/O，继续按日历由簇领队观察依赖。每个核完成最后一行后直接返回。
 - AIV 入口复用上游的 SIMD/SIMT 元数据生成方式，以支持压缩计划等业务函数里的 SIMT 指令。`c2a_trace.o` 是额外的诊断构建，它记录每个物理核实际执行的 task、逻辑 block 和时钟区间。正式性能使用 `c2a_full.o`。
 
-## 从源码重新构建和训练
+## 重新训练 PGO 并生成验证数据
 
-构建机需要固定版本的 [Simpler 5a03caab6](https://github.com/hw-native-sys/simpler/tree/5a03caab6873dbb70227fe10381d5c3e70bf0d7b)、它固定的 PTO ISA `01439aa71c`，以及能编译原 [C2A-full MPMD](https://github.com/nalinaly/pypto-lib/tree/0b7a477d256903fc2d4fecafce4ae5b84e6367f2/models/deepseek_v4_1_flash/c2a_full_attention) 的 PyPTO 环境。工程在构建目录适配上游设备调用点，Simpler checkout 保持只读。构建脚本使用该版本 A5 host_build_graph 的 CMake Makefile 编译配方。
+需要重新训练排布或生成两步板端参考时，使用与设备头文件相同提交的 Simpler、其 A5 host_build_graph 构建目录以及原模型的 PyPTO 和 torch-npu 环境。[原版 C2A-full MPMD 和 fixture 构建说明](https://github.com/nalinaly/pypto-lib/tree/0b7a477d256903fc2d4fecafce4ae5b84e6367f2/models/deepseek_v4_1_flash/c2a_full_attention)
 
-1. 准备好原 MPMD 编译目录和 128K 的两步 fixture。原模型编译选项为 `--wv-o-layout deepinfer_packed`，编译过程需要 `DEEPGEMM_ASCEND_ROOT`。保留 `kernel_config.py`、`c2a_abi.json`、`c2a_callable.bin`、生成的业务源码/VPTO，以及配置中引用的外部原始源码。
+1. 准备原 MPMD 编译目录和 128K 的两步 fixture。原模型编译选项为 `--wv-o-layout deepinfer_packed`，编译过程需要 `DEEPGEMM_ASCEND_ROOT`。保留 `kernel_config.py`、`c2a_abi.json`、`c2a_callable.bin`、生成的业务源码/VPTO，以及配置中引用的外部原始源码。
 2. 配置下列路径。编译业务核的 Python 环境与运行原 MPMD Worker 的 torch-npu 环境可以不同；`build_exporter.py` 使用训练 Python 的 ABI。该进程应加载同一个 Simpler checkout 的 Python binding 和 host 动态库。
 3. 使用单卡作业训练并导出。训练第一步使用 96 行实际数据。导出后运行原 MPMD 两步，逐项核对 CPU golden，然后生成测试输入、设备输出参考及可移植模型包。
 
@@ -74,8 +93,7 @@ export MPMD=/absolute/path/to/original/mpmd/artifact
 export FIXTURE=/absolute/path/to/original/128k/fixture
 export LITE_OUT="$PWD/build"
 export LITE_SRC="$PWD"
-# PTO_PY 为原 PyPTO 编译环境解释器，TRAIN_PY 为原 MPMD 运行环境解释器
-"$PTO_PY" tools/build_kernel.py "$MPMD" "$LITE_OUT" --jobs 6
+# TRAIN_PY 为原 MPMD 运行环境的 Python 解释器
 "$TRAIN_PY" tools/build_exporter.py
 bash tools/build_launcher.sh "$LITE_OUT"
 
@@ -103,6 +121,6 @@ export PYTHONPATH="$LITE_OUT:${PYTHONPATH:-}"
 
 十次均值分别为 **228.391 µs** 和 **223.851 µs**。独立 MIX 从 kernel 进入到返回平均 **228.910 µs**，调用流 Event 平均 **250.698 µs**。两版计算边界相同，后两项只采集了独立 MIX。[20 次原始读数](results/b16-128k.json)
 
-原生运行的两步输出、Top512 顺序、四块完整缓存均与原 MPMD 逐字节一致。独立诊断核对了 **775/775** 个成员的实际 worker、逻辑 block 和核内顺序。另一次 CANN msprof 采集记录 **8 次 forward、8 条 MIX_AIC、0 条 AICPU**，每条都是 `c2a_full_0`，Block Num 为 32、Mix Block Num 为 64。预构建包也在只加载 CANN 的 C++ 进程中解压后单独复验通过。[CANN 算子记录](results/cann-operator-trace.csv)
+原生运行的两步输出、Top512 顺序、四块完整缓存均与原 MPMD 逐字节一致。独立诊断核对了 **775/775** 个成员的实际 worker、逻辑 block 和核内顺序。另一次 CANN msprof 采集记录 **8 次 forward、8 条 MIX_AIC、0 条 AICPU**，每条都是 `c2a_full_0`，Block Num 为 32、Mix Block Num 为 64。[CANN 算子记录](results/cann-operator-trace.csv)
 
-源码与预构建内核使用 PyPTO、PTO ISA 和 Simpler 的 CANN Open Software License 2.0。内核也使用 DeepGEMM-Ascend 的设备头。[工程许可](LICENSE) · [DeepGEMM-Ascend 许可](licenses/DeepGEMM-Ascend.txt)
+源码保留 PyPTO、Simpler、DeepGEMM-Ascend 和 FlashMLA 的许可声明。[工程许可](LICENSE) · [DeepGEMM-Ascend 许可](licenses/DeepGEMM-Ascend.txt) · [FlashMLA 许可](src/kernels/flash_mla/LICENSE.FlashMLA)

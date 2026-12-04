@@ -1,0 +1,27 @@
+// pypto.reg_auto_sync: true
+module attributes {pto.target_arch = "a5", pto.backend = "vpto"} {
+  func.func @__pypto_vf_norm_rope_publish_11(%arg0: !pto.ptr<f32, ub>) attributes {pto.aiv} {
+    %c22912_index = arith.constant 22912 : index
+    %c0_index = arith.constant 0 : index
+    %c3_index = arith.constant 3 : index
+    %c1_index = arith.constant 1 : index
+    %c4_index = arith.constant 4 : index
+    %c512_index = arith.constant 512 : index
+    %c128_index = arith.constant 128 : index
+    %capture_typed0 = pto.castptr %arg0 : !pto.ptr<f32, ub> -> !pto.ptr<bf16, ub>
+    %capture0 = pto.addptr %capture_typed0, %c22912_index : <bf16, ub>, index -> <bf16, ub>
+    pto.vecscope {
+      scf.for %prepare_row_inline39933__idx_v0 = %c0_index to %c3_index step %c1_index {
+        scf.for %prepare_chunk_inline39934__idx_v0 = %c0_index to %c4_index step %c1_index {
+          %0 = arith.muli %prepare_row_inline39933__idx_v0, %c512_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":934:17)
+          %1 = arith.muli %prepare_chunk_inline39934__idx_v0, %c128_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":934:17)
+          %2 = arith.addi %0, %1 : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":934:17)
+          %prepare_source_inline39936__ssa_v0 = pto.vmi.vload %capture0[%2] : !pto.ptr<bf16, ub>, index -> !pto.vmi.vreg<128xbf16> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":935:17)
+          %prepare_value_inline39937__ssa_v0 = pto.vmi.vcvt %prepare_source_inline39936__ssa_v0 : !pto.vmi.vreg<128xbf16> -> !pto.vmi.vreg<128xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":936:17)
+          pto.vmi.vstore %prepare_value_inline39937__ssa_v0, %arg0[%2] : !pto.vmi.vreg<128xf32>, !pto.ptr<f32, ub>, index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":937:17)
+        }
+      }
+    }
+    return
+  }
+}

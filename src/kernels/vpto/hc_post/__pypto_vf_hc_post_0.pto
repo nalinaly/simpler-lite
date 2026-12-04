@@ -1,0 +1,121 @@
+// pypto.reg_auto_sync: false
+module attributes {pto.target_arch = "a5", pto.backend = "vpto"} {
+  func.func @__pypto_vf_hc_post_0(%arg0: !pto.ptr<bf16, ub>) attributes {pto.aiv} {
+    %c1304_index = arith.constant 1304 : index
+    %c1280_index = arith.constant 1280 : index
+    %c1288_index = arith.constant 1288 : index
+    %c11544_index = arith.constant 11544 : index
+    %c0_index = arith.constant 0 : index
+    %c40_index = arith.constant 40 : index
+    %c1_index = arith.constant 1 : index
+    %c64_index = arith.constant 64 : index
+    %c2560_index = arith.constant 2560 : index
+    %c5120_index = arith.constant 5120 : index
+    %c7680_index = arith.constant 7680 : index
+    %c4_index = arith.constant 4 : index
+    %c8_index = arith.constant 8 : index
+    %c12_index = arith.constant 12 : index
+    %c5_index = arith.constant 5 : index
+    %c9_index = arith.constant 9 : index
+    %c13_index = arith.constant 13 : index
+    %c2_index = arith.constant 2 : index
+    %c6_index = arith.constant 6 : index
+    %c10_index = arith.constant 10 : index
+    %c14_index = arith.constant 14 : index
+    %c3_index = arith.constant 3 : index
+    %c7_index = arith.constant 7 : index
+    %c11_index = arith.constant 11 : index
+    %c15_index = arith.constant 15 : index
+    %capture_typed1 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<f32, ub>
+    %capture1 = pto.addptr %capture_typed1, %c1304_index : <f32, ub>, index -> <f32, ub>
+    %capture_typed2 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<f32, ub>
+    %capture2 = pto.addptr %capture_typed2, %c1280_index : <f32, ub>, index -> <f32, ub>
+    %capture_typed3 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<f32, ub>
+    %capture3 = pto.addptr %capture_typed3, %c1288_index : <f32, ub>, index -> <f32, ub>
+    %capture_typed4 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<f32, ub>
+    %capture4 = pto.addptr %capture_typed4, %c11544_index : <f32, ub>, index -> <f32, ub>
+    pto.vecscope {
+      %mask_inline33194__ssa_v0 = pto.vmi.pset "PAT_ALL" : !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/hc.py":769:9)
+      scf.for %segment_inline33195__idx_v0 = %c0_index to %c40_index step %c1_index {
+        %0 = arith.muli %segment_inline33195__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/hc.py":771:13)
+        %t__tmp_v0 = pto.vmi.vload %arg0[%0] : !pto.ptr<bf16, ub>, index -> !pto.vmi.vreg<64xbf16> loc("models/deepseek_v4_1_flash/hc.py":772:13)
+        %x_inline33197__ssa_v0 = pto.vmi.vcvt %t__tmp_v0 : !pto.vmi.vreg<64xbf16> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":772:13)
+        %r0_inline33198__ssa_v0 = pto.vmi.vload %capture1[%0] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":773:13)
+        %1 = arith.addi %0, %c2560_index : index loc("models/deepseek_v4_1_flash/hc.py":774:13)
+        %r1_inline33199__ssa_v0 = pto.vmi.vload %capture1[%1] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":774:13)
+        %2 = arith.addi %0, %c5120_index : index loc("models/deepseek_v4_1_flash/hc.py":775:13)
+        %r2_inline33200__ssa_v0 = pto.vmi.vload %capture1[%2] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":775:13)
+        %3 = arith.addi %0, %c7680_index : index loc("models/deepseek_v4_1_flash/hc.py":776:13)
+        %r3_inline33201__ssa_v0 = pto.vmi.vload %capture1[%3] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":776:13)
+        %t__tmp_v1 = pto.vmi.vload %capture2[%c0_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %c0_inline33204__ssa_v0 = pto.vmi.vbrc %t__tmp_v1 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %t__tmp_v2 = pto.vmi.vload %capture3[%c0_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %c1_inline33205__ssa_v0 = pto.vmi.vbrc %t__tmp_v2 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %t__tmp_v3 = pto.vmi.vload %capture3[%c4_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %c2_inline33206__ssa_v0 = pto.vmi.vbrc %t__tmp_v3 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %t__tmp_v4 = pto.vmi.vload %capture3[%c8_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %c3_inline33207__ssa_v0 = pto.vmi.vbrc %t__tmp_v4 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %t__tmp_v5 = pto.vmi.vload %capture3[%c12_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %c4_inline33208__ssa_v0 = pto.vmi.vbrc %t__tmp_v5 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %value_inline33209__ssa_v0 = pto.vmi.vmul %x_inline33197__ssa_v0, %c0_inline33204__ssa_v0, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":784:17)
+        %value_v1_inline33210__ssa_v0 = pto.vmi.vmula %value_inline33209__ssa_v0, %r0_inline33198__ssa_v0, %c1_inline33205__ssa_v0, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":785:17)
+        %value_v2_inline33211__ssa_v0 = pto.vmi.vmula %value_v1_inline33210__ssa_v0, %r1_inline33199__ssa_v0, %c2_inline33206__ssa_v0, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":786:17)
+        %value_v3_inline33212__ssa_v0 = pto.vmi.vmula %value_v2_inline33211__ssa_v0, %r2_inline33200__ssa_v0, %c3_inline33207__ssa_v0, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":787:17)
+        %value_v4_inline33213__ssa_v0 = pto.vmi.vmula %value_v3_inline33212__ssa_v0, %r3_inline33201__ssa_v0, %c4_inline33208__ssa_v0, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":788:17)
+        pto.vmi.vstore %value_v4_inline33213__ssa_v0, %capture4[%0] : !pto.vmi.vreg<64xf32>, !pto.ptr<f32, ub>, index loc("models/deepseek_v4_1_flash/hc.py":789:17)
+        %t__tmp_v6 = pto.vmi.vload %capture2[%c1_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %4 = pto.vmi.vbrc %t__tmp_v6 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %t__tmp_v7 = pto.vmi.vload %capture3[%c1_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %5 = pto.vmi.vbrc %t__tmp_v7 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %t__tmp_v8 = pto.vmi.vload %capture3[%c5_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %6 = pto.vmi.vbrc %t__tmp_v8 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %t__tmp_v9 = pto.vmi.vload %capture3[%c9_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %7 = pto.vmi.vbrc %t__tmp_v9 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %t__tmp_v10 = pto.vmi.vload %capture3[%c13_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %8 = pto.vmi.vbrc %t__tmp_v10 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %9 = pto.vmi.vmul %x_inline33197__ssa_v0, %4, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":784:17)
+        %10 = pto.vmi.vmula %9, %r0_inline33198__ssa_v0, %5, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":785:17)
+        %11 = pto.vmi.vmula %10, %r1_inline33199__ssa_v0, %6, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":786:17)
+        %12 = pto.vmi.vmula %11, %r2_inline33200__ssa_v0, %7, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":787:17)
+        %13 = pto.vmi.vmula %12, %r3_inline33201__ssa_v0, %8, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":788:17)
+        %14 = arith.addi %0, %c2560_index : index loc("models/deepseek_v4_1_flash/hc.py":789:17)
+        pto.vmi.vstore %13, %capture4[%14] : !pto.vmi.vreg<64xf32>, !pto.ptr<f32, ub>, index loc("models/deepseek_v4_1_flash/hc.py":789:17)
+        %t__tmp_v11 = pto.vmi.vload %capture2[%c2_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %15 = pto.vmi.vbrc %t__tmp_v11 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %t__tmp_v12 = pto.vmi.vload %capture3[%c2_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %16 = pto.vmi.vbrc %t__tmp_v12 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %t__tmp_v13 = pto.vmi.vload %capture3[%c6_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %17 = pto.vmi.vbrc %t__tmp_v13 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %t__tmp_v14 = pto.vmi.vload %capture3[%c10_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %18 = pto.vmi.vbrc %t__tmp_v14 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %t__tmp_v15 = pto.vmi.vload %capture3[%c14_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %19 = pto.vmi.vbrc %t__tmp_v15 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %20 = pto.vmi.vmul %x_inline33197__ssa_v0, %15, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":784:17)
+        %21 = pto.vmi.vmula %20, %r0_inline33198__ssa_v0, %16, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":785:17)
+        %22 = pto.vmi.vmula %21, %r1_inline33199__ssa_v0, %17, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":786:17)
+        %23 = pto.vmi.vmula %22, %r2_inline33200__ssa_v0, %18, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":787:17)
+        %24 = pto.vmi.vmula %23, %r3_inline33201__ssa_v0, %19, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":788:17)
+        %25 = arith.addi %0, %c5120_index : index loc("models/deepseek_v4_1_flash/hc.py":789:17)
+        pto.vmi.vstore %24, %capture4[%25] : !pto.vmi.vreg<64xf32>, !pto.ptr<f32, ub>, index loc("models/deepseek_v4_1_flash/hc.py":789:17)
+        %t__tmp_v16 = pto.vmi.vload %capture2[%c3_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %26 = pto.vmi.vbrc %t__tmp_v16 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":779:17)
+        %t__tmp_v17 = pto.vmi.vload %capture3[%c3_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %27 = pto.vmi.vbrc %t__tmp_v17 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":780:17)
+        %t__tmp_v18 = pto.vmi.vload %capture3[%c7_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %28 = pto.vmi.vbrc %t__tmp_v18 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":781:17)
+        %t__tmp_v19 = pto.vmi.vload %capture3[%c11_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %29 = pto.vmi.vbrc %t__tmp_v19 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":782:17)
+        %t__tmp_v20 = pto.vmi.vload %capture3[%c15_index] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<1xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %30 = pto.vmi.vbrc %t__tmp_v20 : !pto.vmi.vreg<1xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":783:17)
+        %31 = pto.vmi.vmul %x_inline33197__ssa_v0, %26, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":784:17)
+        %32 = pto.vmi.vmula %31, %r0_inline33198__ssa_v0, %27, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":785:17)
+        %33 = pto.vmi.vmula %32, %r1_inline33199__ssa_v0, %28, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":786:17)
+        %34 = pto.vmi.vmula %33, %r2_inline33200__ssa_v0, %29, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":787:17)
+        %35 = pto.vmi.vmula %34, %r3_inline33201__ssa_v0, %30, %mask_inline33194__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/hc.py":788:17)
+        %36 = arith.addi %0, %c7680_index : index loc("models/deepseek_v4_1_flash/hc.py":789:17)
+        pto.vmi.vstore %35, %capture4[%36] : !pto.vmi.vreg<64xf32>, !pto.ptr<f32, ub>, index loc("models/deepseek_v4_1_flash/hc.py":789:17)
+      }
+    }
+    return
+  }
+}

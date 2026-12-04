@@ -1,0 +1,73 @@
+// pypto.reg_auto_sync: true
+module attributes {pto.target_arch = "a5", pto.backend = "vpto"} {
+  func.func @__pypto_vf_norm_rope_publish_35(%arg0: !pto.ptr<bf16, ub>) attributes {pto.aiv} {
+    %c42240_index = arith.constant 42240 : index
+    %c11584_index = arith.constant 11584 : index
+    %0 = arith.constant 0 : i32
+    %c0_ui32 = builtin.unrealized_conversion_cast %0 : i32 to ui32
+    %1 = arith.constant 63 : i32
+    %c63_ui32 = builtin.unrealized_conversion_cast %1 : i32 to ui32
+    %c0_index = arith.constant 0 : index
+    %c7_index = arith.constant 7 : index
+    %c1_index = arith.constant 1 : index
+    %c8_index = arith.constant 8 : index
+    %c512_index = arith.constant 512 : index
+    %c64_index = arith.constant 64 : index
+    %cst_10 = arith.constant 1.00000000000000005e-04 : f32
+    %cst_11 = arith.constant 2.23214285714285702e-03 : f32
+    %c8388607_i32 = arith.constant 8388607 : i32
+    %c23_i16 = arith.constant 23 : i16
+    %c16_i16 = arith.constant 16 : i16
+    %capture_typed1 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<ui8, ub>
+    %capture1 = pto.addptr %capture_typed1, %c42240_index : <ui8, ub>, index -> <ui8, ub>
+    %capture_typed2 = pto.castptr %arg0 : !pto.ptr<bf16, ub> -> !pto.ptr<ui32, ub>
+    %capture2 = pto.addptr %capture_typed2, %c11584_index : <ui32, ub>, index -> <ui32, ub>
+    pto.vecscope {
+      %encode_mask_inline40445__ssa_v0 = pto.vmi.pset "PAT_ALL" : !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1016:9)
+      %group_mask_inline40446__ssa_v0 = pto.vmi.pset "PAT_ALL" : !pto.vmi.mask<2xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1017:9)
+      %first_index_inline40447__ssa_v0 = pto.vmi.vbrc %c0_ui32 : ui32 -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1018:9)
+      %last_lane_inline40448__ssa_v0 = pto.vmi.vbrc %c63_ui32 : ui32 -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1019:9)
+      %scale_words_inline40449__ssa_v0 = pto.vmi.vbrc %c0_ui32 : ui32 -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1020:9)
+      %scale_words_inline40449__rv_v2 = scf.for %encode_row_inline40450__idx_v0 = %c0_index to %c7_index step %c1_index iter_args(%scale_words_inline40449__iter_v1 = %scale_words_inline40449__ssa_v0) -> (!pto.vmi.vreg<64xui32>) {
+        %scale_words_inline40449__rv_v4 = scf.for %encode_segment_inline40451__idx_v0 = %c0_index to %c8_index step %c1_index iter_args(%scale_words_inline40449__iter_v3 = %scale_words_inline40449__iter_v1) -> (!pto.vmi.vreg<64xui32>) {
+          %2 = arith.muli %encode_row_inline40450__idx_v0, %c512_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1023:17)
+          %3 = arith.muli %encode_segment_inline40451__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1023:17)
+          %4 = arith.addi %2, %3 : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1023:17)
+          %rounded_value_inline40453__ssa_v0 = pto.vmi.vload %arg0[%4] : !pto.ptr<bf16, ub>, index -> !pto.vmi.vreg<64xbf16> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1024:17)
+          %encode_value_inline40454__ssa_v0 = pto.vmi.vcvt %rounded_value_inline40453__ssa_v0 : !pto.vmi.vreg<64xbf16> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1025:17)
+          %magnitude_inline40455__ssa_v0 = pto.vmi.vabs %encode_value_inline40454__ssa_v0, %encode_mask_inline40445__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1026:17)
+          %group_max_inline40456__ssa_v0 = pto.vmi.vcmax %magnitude_inline40455__ssa_v0, %encode_mask_inline40445__ssa_v0 {group = 2} : !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<2xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1028:17)
+          %t__tmp_v0 = pto.vmi.vmaxs %group_max_inline40456__ssa_v0, %cst_10, %group_mask_inline40446__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<2xf32>, f32, !pto.vmi.mask<2xpred> -> !pto.vmi.vreg<2xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1029:17)
+          %group_scale_inline40457__ssa_v0 = pto.vmi.vmuls %t__tmp_v0, %cst_11, %group_mask_inline40446__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<2xf32>, f32, !pto.vmi.mask<2xpred> -> !pto.vmi.vreg<2xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1029:17)
+          %scale_exponent_bits_inline40458__ssa_v0 = pto.vmi.vinterpret_cast %group_scale_inline40457__ssa_v0 : !pto.vmi.vreg<2xf32> -> !pto.vmi.vreg<2xsi32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1030:17)
+          %broadcast_scalar = builtin.unrealized_conversion_cast %c8388607_i32 : i32 to si32 loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1031:17)
+          %rounded_bits_inline40459__ssa_v0 = pto.vmi.vadds %scale_exponent_bits_inline40458__ssa_v0, %broadcast_scalar, %group_mask_inline40446__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<2xsi32>, si32, !pto.vmi.mask<2xpred> -> !pto.vmi.vreg<2xsi32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1031:17)
+          %exponent_inline40460__ssa_v0 = pto.vmi.vshrs %rounded_bits_inline40459__ssa_v0, %c23_i16, %group_mask_inline40446__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<2xsi32>, i16, !pto.vmi.mask<2xpred> -> !pto.vmi.vreg<2xsi32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1032:17)
+          %power_bits_inline40461__ssa_v0 = pto.vmi.vshls %exponent_inline40460__ssa_v0, %c23_i16, %group_mask_inline40446__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<2xsi32>, i16, !pto.vmi.mask<2xpred> -> !pto.vmi.vreg<2xsi32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1033:17)
+          %group_scale_v1_inline40462__ssa_v0 = pto.vmi.vinterpret_cast %power_bits_inline40461__ssa_v0 : !pto.vmi.vreg<2xsi32> -> !pto.vmi.vreg<2xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1034:17)
+          %scale_inline40463__ssa_v0 = pto.vmi.group_broadcast %group_scale_v1_inline40462__ssa_v0 {num_groups = 2} : !pto.vmi.vreg<2xf32> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1035:17)
+          %quantized_inline40464__ssa_v0 = pto.vmi.vdiv %encode_value_inline40454__ssa_v0, %scale_inline40463__ssa_v0, %encode_mask_inline40445__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1036:17)
+          %fp8_inline40465__ssa_v0 = pto.vmi.vcvt %quantized_inline40464__ssa_v0 {rounding = "R", saturate = "NOSAT"} : !pto.vmi.vreg<64xf32> -> !pto.vmi.vreg<64xf8E4M3FN> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1037:17)
+          %bytes8_inline40466__ssa_v0 = pto.vmi.vinterpret_cast %fp8_inline40465__ssa_v0 : !pto.vmi.vreg<64xf8E4M3FN> -> !pto.vmi.vreg<64xui8> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1038:17)
+          pto.vmi.vstore %bytes8_inline40466__ssa_v0, %capture1[%4] : !pto.vmi.vreg<64xui8>, !pto.ptr<ui8, ub>, index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1039:17)
+          %scale_bits_inline40468__ssa_v0 = pto.vmi.vinterpret_cast %scale_inline40463__ssa_v0 : !pto.vmi.vreg<64xf32> -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1041:17)
+          %high_bits_inline40469__ssa_v0 = pto.vmi.vselr %scale_bits_inline40468__ssa_v0, %last_lane_inline40448__ssa_v0 : !pto.vmi.vreg<64xui32>, !pto.vmi.vreg<64xui32> -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1042:17)
+          %low_bits_inline40470__ssa_v0 = pto.vmi.vshrs %scale_bits_inline40468__ssa_v0, %c16_i16, %encode_mask_inline40445__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xui32>, i16, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1043:17)
+          %codes_inline40471__ssa_v0 = pto.vmi.vor %low_bits_inline40470__ssa_v0, %high_bits_inline40469__ssa_v0, %encode_mask_inline40445__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xui32>, !pto.vmi.vreg<64xui32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1044:17)
+          %5 = arith.muli %encode_row_inline40450__idx_v0, %c8_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1045:17)
+          %6 = arith.addi %5, %encode_segment_inline40451__idx_v0 : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1045:17)
+          %before_inline40473__ssa_v0 = pto.vmi.create_mask %6 : index -> !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1046:17)
+          %7 = arith.addi %6, %c1_index : index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1047:17)
+          %through_inline40474__ssa_v0 = pto.vmi.create_mask %7 : index -> !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1047:17)
+          %code_lane_inline40475__ssa_v0 = pto.vmi.vxor %before_inline40473__ssa_v0, %through_inline40474__ssa_v0 : !pto.vmi.mask<64xpred>, !pto.vmi.mask<64xpred> -> !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1048:17)
+          %code_word_inline40476__ssa_v0 = pto.vmi.vselr %codes_inline40471__ssa_v0, %first_index_inline40447__ssa_v0 : !pto.vmi.vreg<64xui32>, !pto.vmi.vreg<64xui32> -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1049:17)
+          %8 = pto.vmi.vsel %code_lane_inline40475__ssa_v0, %code_word_inline40476__ssa_v0, %scale_words_inline40449__iter_v3 : !pto.vmi.mask<64xpred>, !pto.vmi.vreg<64xui32>, !pto.vmi.vreg<64xui32> -> !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1050:17)
+          scf.yield %8 : !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1022:13)
+        }
+        scf.yield %scale_words_inline40449__rv_v4 : !pto.vmi.vreg<64xui32> loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1021:9)
+      }
+      pto.vmi.vstore %scale_words_inline40449__rv_v2, %capture2[%c0_index] : !pto.vmi.vreg<64xui32>, !pto.ptr<ui32, ub>, index loc("models/deepseek_v4_1_flash/qkv_proj_rope.py":1051:9)
+    }
+    return
+  }
+}

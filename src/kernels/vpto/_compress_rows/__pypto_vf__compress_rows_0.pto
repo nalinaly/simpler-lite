@@ -1,0 +1,47 @@
+// pypto.reg_auto_sync: false
+module attributes {pto.target_arch = "a5", pto.backend = "vpto"} {
+  func.func @__pypto_vf__compress_rows_0(%arg0: !pto.ptr<f32, ub>) attributes {pto.aiv} {
+    %c512_index = arith.constant 512 : index
+    %c7232_index = arith.constant 7232 : index
+    %c3136_index = arith.constant 3136 : index
+    %c2048_index = arith.constant 2048 : index
+    %c0_index = arith.constant 0 : index
+    %c8_index = arith.constant 8 : index
+    %c1_index = arith.constant 1 : index
+    %c64_index = arith.constant 64 : index
+    %capture0 = pto.addptr %arg0, %c512_index : <f32, ub>, index -> <f32, ub>
+    %capture1 = pto.addptr %arg0, %c7232_index : <f32, ub>, index -> <f32, ub>
+    %capture3 = pto.addptr %arg0, %c3136_index : <f32, ub>, index -> <f32, ub>
+    %capture4 = pto.addptr %arg0, %c2048_index : <f32, ub>, index -> <f32, ub>
+    pto.vecscope {
+      %full_inline23908__ssa_v0 = pto.vmi.pset "PAT_ALL" : !pto.vmi.mask<64xpred> loc("models/deepseek_v4_1_flash/compressor.py":501:9)
+      scf.for %chunk_inline23909__idx_v0 = %c0_index to %c8_index step %c1_index {
+        %0 = arith.muli %chunk_inline23909__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/compressor.py":503:13)
+        %a_inline23910__ssa_v0 = pto.vmi.vload %capture0[%0] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":503:13)
+        %1 = arith.muli %chunk_inline23909__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/compressor.py":504:13)
+        %b_inline23911__ssa_v0 = pto.vmi.vload %capture1[%1] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":504:13)
+        %high_inline23912__ssa_v0 = pto.vmi.vmax %a_inline23910__ssa_v0, %b_inline23911__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":505:13)
+        %previous_delta_inline23913__ssa_v0 = pto.vmi.vsub %a_inline23910__ssa_v0, %high_inline23912__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":506:13)
+        %a_v1_inline23914__ssa_v0 = pto.vmi.vexp %previous_delta_inline23913__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":507:13)
+        %current_delta_inline23915__ssa_v0 = pto.vmi.vsub %b_inline23911__ssa_v0, %high_inline23912__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":508:13)
+        %b_v1_inline23916__ssa_v0 = pto.vmi.vexp %current_delta_inline23915__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":509:13)
+        %denom_inline23917__ssa_v0 = pto.vmi.vadd %a_v1_inline23914__ssa_v0, %b_v1_inline23916__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":510:13)
+        %2 = arith.muli %chunk_inline23909__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/compressor.py":511:13)
+        %previous_value_inline23918__ssa_v0 = pto.vmi.vload %arg0[%2] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":511:13)
+        %previous_weight_inline23919__ssa_v0 = pto.vmi.vdiv %a_v1_inline23914__ssa_v0, %denom_inline23917__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":512:13)
+        %av_inline23920__ssa_v0 = pto.vmi.vmul %previous_value_inline23918__ssa_v0, %previous_weight_inline23919__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":513:13)
+        %3 = arith.muli %chunk_inline23909__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/compressor.py":514:13)
+        %current_value_inline23921__ssa_v0 = pto.vmi.vload %capture3[%3] : !pto.ptr<f32, ub>, index -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":514:13)
+        %current_weight_inline23922__ssa_v0 = pto.vmi.vdiv %b_v1_inline23916__ssa_v0, %denom_inline23917__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":515:13)
+        %bv_inline23923__ssa_v0 = pto.vmi.vmul %current_value_inline23921__ssa_v0, %current_weight_inline23922__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":516:13)
+        %pooled_inline23924__ssa_v0 = pto.vmi.vadd %av_inline23920__ssa_v0, %bv_inline23923__ssa_v0, %full_inline23908__ssa_v0 {pmode = "zero"} : !pto.vmi.vreg<64xf32>, !pto.vmi.vreg<64xf32>, !pto.vmi.mask<64xpred> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":517:13)
+        %pooled_bf_inline23925__ssa_v0 = pto.vmi.vcvt %pooled_inline23924__ssa_v0 {rounding = "R", saturate = "NOSAT"} : !pto.vmi.vreg<64xf32> -> !pto.vmi.vreg<64xbf16> loc("models/deepseek_v4_1_flash/compressor.py":518:13)
+        %pooled_fp_inline23926__ssa_v0 = pto.vmi.vcvt %pooled_bf_inline23925__ssa_v0 : !pto.vmi.vreg<64xbf16> -> !pto.vmi.vreg<64xf32> loc("models/deepseek_v4_1_flash/compressor.py":519:13)
+        %4 = arith.muli %chunk_inline23909__idx_v0, %c64_index : index loc("models/deepseek_v4_1_flash/compressor.py":520:13)
+        pto.vmi.vstore %pooled_fp_inline23926__ssa_v0, %capture4[%4] : !pto.vmi.vreg<64xf32>, !pto.ptr<f32, ub>, index loc("models/deepseek_v4_1_flash/compressor.py":520:13)
+      }
+      pto.mem_bar "VST_VLD" loc("models/deepseek_v4_1_flash/compressor.py":521:9)
+    }
+    return
+  }
+}

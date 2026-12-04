@@ -1,0 +1,23 @@
+// pypto.reg_auto_sync: true
+module attributes {pto.target_arch = "a5", pto.backend = "vpto"} {
+  func.func @__pypto_vf_hc_attention_input_2(%arg0: !pto.ptr<ui8, ub>, %arg1: index) attributes {pto.aiv} {
+    %c94848_index = arith.constant 94848 : index
+    %c0_index = arith.constant 0 : index
+    %c5_index = arith.constant 5 : index
+    %c1_index = arith.constant 1 : index
+    %c32_index = arith.constant 32 : index
+    %c160_index = arith.constant 160 : index
+    %capture0 = pto.addptr %arg0, %c94848_index : <ui8, ub>, index -> <ui8, ub>
+    pto.vecscope {
+      scf.for %group_inline31151__idx_v0 = %c0_index to %c5_index step %c1_index {
+        %0 = arith.muli %group_inline31151__idx_v0, %c32_index : index loc("models/deepseek_v4_1_flash/c2a_full_attention/hc_front.py":157:29)
+        %sf_inline31152__ssa_v0 = pto.vmi.vload %capture0[%0] : !pto.ptr<ui8, ub>, index -> !pto.vmi.vreg<32xui8> loc("models/deepseek_v4_1_flash/c2a_full_attention/hc_front.py":157:29)
+        %1 = arith.muli %arg1, %c160_index : index loc("models/deepseek_v4_1_flash/c2a_full_attention/hc_front.py":158:29)
+        %2 = arith.muli %group_inline31151__idx_v0, %c32_index : index loc("models/deepseek_v4_1_flash/c2a_full_attention/hc_front.py":158:29)
+        %3 = arith.addi %1, %2 : index loc("models/deepseek_v4_1_flash/c2a_full_attention/hc_front.py":158:29)
+        pto.vmi.vstore %sf_inline31152__ssa_v0, %arg0[%3] : !pto.vmi.vreg<32xui8>, !pto.ptr<ui8, ub>, index loc("models/deepseek_v4_1_flash/c2a_full_attention/hc_front.py":158:29)
+      }
+    }
+    return
+  }
+}
