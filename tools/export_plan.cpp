@@ -7,6 +7,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/vector.h>
 #include <nanobind/stl/string.h>
+#include <cstring>
 #include <fstream>
 #include <stdexcept>
 
@@ -107,10 +108,10 @@ nb::bytes tensor_descriptor(int type, uint64_t size, uint32_t origin, const std:
     using simpler::hbg::Tensor;
     require(!shape.empty() && shape.size() <= MAX_TENSOR_DIMS && shape.size() == strides.size(),
             "张量阶数无效");
-    auto t =
-        simpler::hbg::make_tensor_external(nullptr, shape.data(), shape.size(), static_cast<DataType>(type));
-    t.buffer.addr = 0;
-    t.buffer.size = size;
+    Tensor t;
+    // 归档序列化整个描述符，先确定填充区和非活动维度的值。
+    std::memset(static_cast<void *>(&t), 0, sizeof(t));
+    t.init_external(nullptr, size, shape.data(), shape.size(), static_cast<DataType>(type), 0);
     t.start_offset = origin;
     t.extent_elem_cache = 1;
     t.is_contiguous = true;

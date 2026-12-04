@@ -13,23 +13,23 @@ git clone --depth=1 https://github.com/nalinaly/simpler-lite.git
 cd simpler-lite
 source /usr/local/Ascend/cann/set_env.sh
 bash build.sh
-build/lite_run --example build/model.bin build/c2a_full.o "${TASK_DEVICE:-${DEVICE_ID:?请设置 DEVICE_ID}}"
+build/lite_run --example build/c2a_full.o "${TASK_DEVICE:-${DEVICE_ID:?请设置 DEVICE_ID}}"
 ```
 
 将 `DEVICE_ID` 设为要运行的 A5 设备号。队列作业已设置单卡 `TASK_DEVICE` 时，可省略最后一个参数。示例在本地为 16 个请求构造 128K 历史的页表、58 个输入与输出缓冲，以及零权重，只发射一次 MIX。它检查全部 96 个核完成执行、六个数值输出和每行 512 个互异的合法物理索引。真实权重与 KV 由调用方通过同一 ABI 传入。[示例输入与校验](src/example.cpp)
 
-构建产出 `build/c2a_full.o`、诊断版 `build/c2a_trace.o`、`build/model.bin` 和 `build/lite_run`。可用 `JOBS=12 bash build.sh /path/to/output` 调整并发数和输出目录。
+构建产出 `build/c2a_full.o`、诊断版 `build/c2a_trace.o`和带有静态日历的 `build/lite_run`。可用 `JOBS=12 bash build.sh /path/to/output` 调整并发数和输出目录。
 
 - 设备从 [MIX 入口](src/mix_entry.cpp) 进入仓内的 [Percounter 日历循环](src/scheduler/calendar_loop.h)，按各核的 PGO 排布执行任务。业务分发在 [lite_lane_loop.h](src/lite_lane_loop.h)。
-- [业务函数表](src/kernels/sources.tsv) 列出编号、AIC/AIV 角色和实现文件。93 个向量函数同时保留 VPTO 文本 `.pto` 和对应的 LLVM IR `.ll`。默认构建把 `.ll` 直接交给 Bisheng，其余 C++ 由 CCEC 编译。
-- [仓内头文件的来源和许可证](third_party/README.md) 记录本版使用的源码范围。[调度模型](model/c2a_128k.bin) 以未压缩二进制保存，含预训练日历、张量描述符及地址重定位表。构建时直接复制为 `build/model.bin`。
+- [业务函数表](src/kernels/sources.tsv) 列出编号、AIC/AIV 角色和实现文件。93 个向量函数以 LLVM IR（`.ll`）保存，构建时由 Bisheng 编译。业务 C++ 入口由 CCEC 编译。
+- [仓内头文件的来源和许可证](third_party/README.md) 记录本版使用的源码范围。[调度日历 C++](model/c2a_128k_plan.cpp) 包含 96 个核的成员顺序、等待槽和目标、MIX 会合、张量视图和地址引用，直接编进 Host 程序。
 
 ## 在 C++ 中调用
 
-业务侧在已建立的 ACL device context 中创建一个 `lite::Program`，把 `src/program.cpp` 编进调用方并链接 `ascendcl`、`runtime`。调用示意如下，`buffers` 为上述 58 个张量的设备地址。
+业务侧在已建立的 ACL device context 中创建一个 `lite::Program`，按 [Host 构建脚本](tools/build_launcher.sh) 链接 `program.cpp`、`model_archive.cpp`、日历 C++ 以及 `ascendcl`、`runtime`。调用示意如下，`buffers` 为上述 58 个张量的设备地址。
 
 ```cpp
-lite::Program program("build/model.bin", "build/c2a_full.o");
+lite::Program program("build/c2a_full.o");
 program.prepare(buffers);
 program.launch(stream);
 ```
@@ -38,7 +38,7 @@ program.launch(stream);
 
 ## 使用验证数据
 
-`lite_run` 接受模型包、ELF、两步测试数据和结果目录。已有两步参考时，将下列四个子目录传给 `lite_run` 做完整回归。
+`lite_run` 接受 MIX ELF、两步测试数据和结果目录。已有两步参考时，将下列四个子目录传给 `lite_run` 做完整回归。
 
 | 子目录 | 内容 |
 |---|---|
@@ -54,7 +54,7 @@ export LITE_DATA=/absolute/path/to/prepared
 export TASKQUEUE_DEVICE_CONF=/absolute/path/to/performance-task-submit.conf
 task-submit --device auto --device-num 1 \
   --env TASKQUEUE_DEVICE_CONF --env LITE_OUT --env LITE_DATA \
-  --run 'source /usr/local/Ascend/cann/set_env.sh && "$LITE_OUT/lite_run" "$LITE_OUT/model.bin" "$LITE_OUT/c2a_full.o" "$LITE_DATA" "$LITE_OUT/run-$TASKQUEUE_TASK_ID"'
+  --run 'source /usr/local/Ascend/cann/set_env.sh && "$LITE_OUT/lite_run" "$LITE_OUT/c2a_full.o" "$LITE_DATA" "$LITE_OUT/run-$TASKQUEUE_TASK_ID"'
 ```
 
 程序先记录实际 `TASK_DEVICE`，预热两轮、测量五轮，再执行第二步。每次计时前恢复第一步动态输入、输出和缓存。两步分别比较 96 行和 52 行有效输出；缓存比较整个分配范围。`timing.csv` 分别记录首个业务核开始至末个业务核返回、整个 MIX 的设备内首末时间和调用流 Event 耗时，单位均为 µs。
@@ -66,7 +66,7 @@ task-submit --device auto --device-num 1 \
 - 调用入口由 96 核分摊清零本轮 CntNotify，每簇 V0 初始化 SSBUF，经过一次满核硬同步后进入日历。原 peer DMB 提醒替换为上游已有的 CntNotify 定期复查：这些等待行首次立即检查，未就绪再按 300 个 SYS_CNT tick 复查。对于 `sync_start` 的 FlashMLA、WV/O，继续按日历由簇领队观察依赖。每个核完成最后一行后直接返回。
 - AIV 入口复用上游的 SIMD/SIMT 元数据生成方式，以支持压缩计划等业务函数里的 SIMT 指令。`c2a_trace.o` 是额外的诊断构建，它记录每个物理核实际执行的 task、逻辑 block 和时钟区间。正式性能使用 `c2a_full.o`。
 
-如需从原 MPMD 重新训练日历或生成两步参考，见[模型数据维护说明](docs/retrain.md)。
+从正在运行的算子开始移植，见[将 PyPTO3 算子迁移为只依赖 CANN 的独立程序](docs/pypto3-to-cann-standalone.md)。重新训练本例的排布，见[日历再生成步骤](docs/retrain.md)。
 
 ## A5 实测
 

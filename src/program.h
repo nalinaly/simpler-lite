@@ -6,16 +6,13 @@
 #include <string>
 #include <vector>
 #include "records.h"
+#include "model_plan.h"
 
 namespace lite {
-struct TensorSpec {
-    char name[64];
-    uint64_t bytes;
-    uint32_t writable, dynamic;
-};
 void check(int code, const char *operation);
 class Program {
    public:
+    explicit Program(const std::string &elf);
     Program(const std::string &model, const std::string &elf);
     ~Program();
     Program(const Program &) = delete;
@@ -26,6 +23,7 @@ class Program {
     std::vector<LaneResult> results() const;
 
    private:
+    Program(ModelPlan plan, const std::string &elf);
     struct State;
     std::unique_ptr<State> state_;
 };

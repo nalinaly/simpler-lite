@@ -22,6 +22,10 @@ def compare(args, op, values, first):
     exp = args.output
     model = exp / "model.bin"
     pack(exp, model)
+    tools = Path(__file__).resolve().parent
+    plan_cpp = exp / "c2a_128k_plan.cpp"
+    subprocess.run(["bash", tools / "export_plan_cpp.sh", model, plan_cpp], check=True)
+    subprocess.run(["bash", tools / "build_launcher.sh", exp / "host", plan_cpp], check=True)
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     result = {}
@@ -29,7 +33,7 @@ def compare(args, op, values, first):
     def native(label, trace=False):
         dest = exp / label
         binary = args.build / ("c2a_trace.o" if trace else "c2a_full.o")
-        subprocess.run([args.build / "lite_run", model, binary, exp, dest], check=True, env=env)
+        subprocess.run([exp / "host/lite_run", binary, exp, dest], check=True, env=env)
         with (dest / "timing.csv").open() as f:
             return [{k: float(v) for k, v in r.items() if k != "run"} for r in csv.DictReader(f)]
 

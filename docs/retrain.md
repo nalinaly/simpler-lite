@@ -16,15 +16,20 @@ export FIXTURE=/absolute/path/to/original/128k/fixture
 export LITE_OUT="$PWD/build"
 export LITE_SRC="$PWD"
 # TRAIN_PY 为原 MPMD 运行环境的 Python 解释器
+bash "$LITE_SRC/build.sh" "$LITE_OUT"
 "$TRAIN_PY" tools/build_exporter.py
-bash tools/build_launcher.sh "$LITE_OUT"
 
 # 下列命令在同一个已分配单卡的作业内执行。PYTHONPATH 同时需包含原 MPMD 模型和 Simpler 的模块。
 export PYTHONPATH="$LITE_OUT:${PYTHONPATH:-}"
 "$TRAIN_PY" "$LITE_SRC/tools/train.py" --mpmd "$MPMD" --fixture "$FIXTURE" --output "$LITE_OUT/prepared"
 "$TRAIN_PY" "$LITE_SRC/tools/pack.py" "$LITE_OUT/prepared" "$LITE_OUT/model.bin"
-"$LITE_OUT/lite_run" "$LITE_OUT/model.bin" "$LITE_OUT/c2a_full.o" "$LITE_OUT/prepared" "$LITE_OUT/native"
+# CPU 上将训练中间包导出成 C++，回读比较通过后才替换目标文件。
+bash "$LITE_SRC/tools/export_plan_cpp.sh" "$LITE_OUT/model.bin" "$LITE_OUT/c2a_128k_plan.cpp"
+bash "$LITE_SRC/tools/build_launcher.sh" "$LITE_OUT" "$LITE_OUT/c2a_128k_plan.cpp"
+"$LITE_OUT/lite_run" "$LITE_OUT/c2a_full.o" "$LITE_OUT/prepared" "$LITE_OUT/native"
 ```
+
+完成两步核对后，将生成的 `c2a_128k_plan.cpp` 更新到 `model/`。普通构建直接编译这份源码。
 
 复测完整对照时，在同一个单卡作业里运行下列命令。`--output` 使用新的目录。`compare.py` 会完成独立训练和打包，A1、A2 全程保留同一个原 MPMD Worker。B1、B2 分别通过独立 C++ 进程执行，最后将额外诊断采集的 775 个实际物理核位置及核内顺序与同轮训练命中的 MPMD L2 逐项比较。
 

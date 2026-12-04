@@ -49,23 +49,30 @@ std::vector<uint8_t> load(const fs::path &path, size_t bytes) {
 }
 int run(int argc, char **argv) {
     const bool example = argc >= 2 && std::string(argv[1]) == "--example";
-    if ((!example && argc != 5) || (example && argc != 4 && argc != 5))
-        throw std::invalid_argument("用法：lite_run --example 模型包 MIX文件 [设备号] 或 lite_run 模型包 MIX文件 输入目录 结果目录");
-    const char *allocated = example && argc == 5 ? argv[4] : std::getenv("TASK_DEVICE");
+    const auto decimal = [](const char *arg) {
+        const std::string value(arg);
+        return !value.empty() && value.find_first_not_of("0123456789") == std::string::npos;
+    };
+    const bool archive = example ? (argc == 5 || (argc == 4 && !decimal(argv[3]))) : argc == 5;
+    const int first = example ? 2 : 1;
+    const int kernel = first + static_cast<int>(archive);
+    if (example ? (argc != kernel + 1 && argc != kernel + 2) : argc != kernel + 3)
+        throw std::invalid_argument("用法：lite_run --example MIX文件 [设备号] 或 lite_run MIX文件 输入目录 结果目录");
+    const char *allocated = example && argc == kernel + 2 ? argv[kernel + 1] : std::getenv("TASK_DEVICE");
     std::string ids = allocated ? allocated : "";
     if (ids.empty() || ids.find_first_not_of("0123456789") != std::string::npos)
         throw std::invalid_argument("请指定一个设备号或设置单卡 TASK_DEVICE");
     fs::path data, out;
     if (!example) {
-        data = argv[3];
-        out = argv[4];
+        data = argv[kernel + 1];
+        out = argv[kernel + 2];
         fs::create_directories(out);
         std::ofstream(out / "TASK_DEVICE") << ids << "\n";
     }
     AclSession session(std::stoi(ids));
     Context ctx;
     check(aclrtCreateStream(&ctx.stream), "aclrtCreateStream");
-    lite::Program model(argv[example ? 2 : 1], argv[example ? 3 : 2]);
+    auto model = archive ? lite::Program(argv[first], argv[kernel]) : lite::Program(argv[kernel]);
     std::vector<std::vector<uint8_t>> initial;
     for (const auto &t : model.inputs()) {
         auto bytes = example ? lite::example_input(t) : load(data / "step1" / (std::string(t.name) + ".bin"), t.bytes);
