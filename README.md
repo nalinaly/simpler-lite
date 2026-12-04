@@ -6,7 +6,7 @@
 
 ## 在 A5 上独立构建和执行
 
-使用 Linux aarch64、A5 驱动和 CANN Toolkit 9.3.0。构建入口是 Bash 脚本，调用 Toolkit 自带的 CCEC、Bisheng 和链接器，Host 端使用 Linux 标准 C/C++ 头文件、启动对象和运行库。22 个业务 task、设备调度循环、编译用的头文件和 B16/128K 的 PGO 日历均在本仓。取到源码后可离线构建。
+使用 Linux aarch64、A5 驱动和 CANN Toolkit 9.3.0。构建入口是 Bash 脚本，调用 Toolkit 自带的 CCEC、Bisheng 和链接器，Host 端使用 Linux 标准 C/C++ 头文件、启动对象和运行库。本仓提供 22 个业务 task、设备调度循环、张量 ABI 和 B16/128K 的 PGO 日历。PTO Tile 和 MIX 元数据头文件由 CANN 提供。取到源码后可离线构建。
 
 ```bash
 git clone --depth=1 https://github.com/nalinaly/simpler-lite.git
@@ -20,9 +20,9 @@ build/lite_run --example build/c2a_full.o "${TASK_DEVICE:-${DEVICE_ID:?请设置
 
 构建产出 `build/c2a_full.o`、诊断版 `build/c2a_trace.o`和带有静态日历的 `build/lite_run`。可用 `JOBS=12 bash build.sh /path/to/output` 调整并发数和输出目录。
 
-- 设备从 [MIX 入口](src/mix_entry.cpp) 进入仓内的 [Percounter 日历循环](src/scheduler/calendar_loop.h)，按各核的 PGO 排布执行任务。业务分发在 [lite_lane_loop.h](src/lite_lane_loop.h)。
+- 设备从 [MIX 入口](src/mix_entry.cpp) 进入仓内的 [Percounter 日历循环](src/scheduler/calendar_loop.h)，按各核的 PGO 排布执行任务。设备循环等待输入后按函数编号执行业务核。[CntNotify 与簇内同步](src/scheduler/calendar_wait.h)
 - [业务函数表](src/kernels/sources.tsv) 列出编号、AIC/AIV 角色和实现文件。93 个向量函数以 LLVM IR（`.ll`）保存，构建时由 Bisheng 编译。业务 C++ 入口由 CCEC 编译。
-- [仓内头文件的来源和许可证](third_party/README.md) 记录本版使用的源码范围。[调度日历 C++](model/c2a_128k_plan.cpp) 包含 96 个核的成员顺序、等待槽和目标、MIX 会合、张量视图和地址引用，直接编进 Host 程序。
+- [调度与算子源码的来源和许可证](docs/source-origins.md) 记录本版使用的源码范围。[调度日历 C++](model/c2a_128k_plan.cpp) 包含 96 个核的成员顺序、等待槽和目标、MIX 会合、张量视图和地址引用，直接编进 Host 程序。
 
 ## 在 C++ 中调用
 

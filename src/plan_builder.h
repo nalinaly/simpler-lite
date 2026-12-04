@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CANN-Open-Software-License-2.0
 #pragma once
 #include "model_plan.h"
-#include "scheduler/wire_types.h"
-#include "host_build_graph/tensor.h"
+#include "scheduler/calendar_abi.h"
+#include "abi/tensor.h"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -116,6 +116,9 @@ public:
         ++next_range;
         for (size_t i = 0; i < N; ++i) {
             const Row &s = rows[i];
+            constexpr uint16_t supported = CALENDAR_EXEC_SYNC_START | CALENDAR_EXEC_FANIN | CALENDAR_EXEC_INPUT_OWNER |
+                                           CALENDAR_EXEC_INPUT_FOLLOWER | CALENDAR_EXEC_PACED_WAIT;
+            require(!(s.flags & ~supported), "当前独立 C2A 调度器无法执行此行标志");
             const auto &d = bindings.at(s.task).at(s.role);
             require(s.block < d.blocks && d.offset >= r.binding_offset, "无效的核内任务或 block");
             const uint32_t pos = r.rows_offset + i * sizeof(CalendarExecutionRow);
@@ -135,7 +138,7 @@ public:
                 "张量秩无效");
         simpler::hbg::Tensor t;
         std::memset(static_cast<void *>(&t), 0, sizeof(t));
-        t.owner_task_id = simpler::hbg::TaskId::invalid();
+        t.owner_task_id = UINT64_MAX;
         t.buffer.size = bytes;
         t.dtype = type;
         t.ndims = shape.size();

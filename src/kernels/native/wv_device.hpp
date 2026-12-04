@@ -2,7 +2,7 @@
 // 基于 DeepGEMM-Ascend fd5d22d85e，适配 Simpler 的调用 ABI 与逻辑核编号。
 #pragma once
 
-#include <deep_gemm/common.hpp>
+#include "gemm_types.hpp"
 
 namespace deep_gemm::experimental {
 
@@ -17,7 +17,7 @@ struct WvOProjArgs {
 } // namespace deep_gemm::experimental
 
 #ifdef DG_DEVICE_CODE
-#include <deep_gemm/ascend.hpp>
+#include "gemm_device.hpp"
 namespace deep_gemm::experimental {
 
 inline constexpr uint32_t kNumGroups = 8, kWvInputDim = 4096, kWvOutputDim = 1024;

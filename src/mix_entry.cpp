@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-CANN-Open-Software-License-2.0
 #include <pto/common/kernel_meta.hpp>
 #include "members.h"
-#include "simt_anchor.h"
-#include "lite_lane_loop.h"
+#include "scheduler/simt_anchor.h"
+#include "scheduler/calendar_loop.h"
 #include "records.h"
 
 namespace {
@@ -40,7 +40,7 @@ inline __aicore__ void execute(__gm__ PercounterControl *control) {
     auto *results = reinterpret_cast<__gm__ lite::LaneResult *>(
         reinterpret_cast<__gm__ uint8_t *>(control) + ((control->image_bytes + 127) & ~uint64_t{127}));
     results[worker].count = 0;
-    auto *header = scheduler_state_at<CalendarRangeHeader>(control, control->calendar_offset);
+    auto *header = reinterpret_cast<__gm__ CalendarRangeHeader *>(reinterpret_cast<__gm__ uint8_t *>(control) + control->calendar_offset);
     auto *slots = reinterpret_cast<__gm__ uint64_t *>(reinterpret_cast<__gm__ uint8_t *>(header) +
                                                       header->notify_slots_offset);
     for (unsigned i = worker; i < header->notify_slots_count; i += lite::workers)
@@ -48,21 +48,22 @@ inline __aicore__ void execute(__gm__ PercounterControl *control) {
     if (lane == 1) percounter_clear_mix_signal();
     LaneConfig cfg{};
     cfg.control = control;
-    cfg.cluster_count = 32;
-    cfg.aiv_per_cluster = 2;
     cfg.cluster_index = cluster;
     cfg.cluster_lane = lane;
     cfg.task_count = control->task_count;
-    cfg.counters = scheduler_state_at<PercounterCounter>(control, control->counters_offset);
-    cfg.bind_ssbuf(percounter_ssbuf_region(platform_ssbuf_hardware_base_address()));
+    cfg.signal = cluster_signal();
+    cfg.lane_context = percounter_current_context();
     cfg.lane_context->global.sub_block_id = lane == 2;
     cfg.lane_context->global.async_present = 0;
-    percounter_ssbuf_store_field(&cfg.lane_context->async_touched, uint32_t{0});
+    cfg.lane_context->async_touched = 0;
+    cfg.result = &results[worker];
     start_wave();
-    percounter_calendar_loop(cfg, control->calendar_offset, control->image_bytes);
+    if (!percounter_calendar_loop(cfg, worker)) {
+        __builtin_cce_st_dev(uint32_t{6}, reinterpret_cast<__gm__ uint32_t *>(&control->lane_error), 0);
+    }
     results[worker].enter = enter;
-    results[worker].begin = cfg.work_window.start_cycle;
-    results[worker].end = cfg.work_window.end_cycle;
+    results[worker].begin = cfg.start_cycle;
+    results[worker].end = cfg.end_cycle;
     results[worker].leave = get_sys_cnt();
     dsb(DSB_ALL);
 }

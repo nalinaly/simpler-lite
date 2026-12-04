@@ -5,10 +5,9 @@ set -euo pipefail
 [[ $2 == *.cpp && ! -d $2 ]] || { echo '输出需要是 .cpp 文件' >&2; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 sdk=${ASCEND_HOME_PATH:?请加载 CANN 环境}
-source "$root/tools/plan_includes.sh"
 dir=$(mktemp -d "$(dirname "$2")/plan-export.XXXXXX")
 trap 'rm -r "$dir"' EXIT
-compiler=("$sdk/bin/bisheng" "--ld-path=$sdk/bin/ld.lld" -std=c++17 -O1 "${plan_includes[@]}"
+compiler=("$sdk/bin/bisheng" "--ld-path=$sdk/bin/ld.lld" -std=c++17 -O1 -I"$root/src"
           "$root/src/model_archive.cpp" "$root/tools/export_plan_cpp.cpp" -lstdc++)
 "${compiler[@]}" -o "$dir/export"
 "$dir/export" "$1" "$root/src/kernels/sources.tsv" "$dir/plan.cpp"

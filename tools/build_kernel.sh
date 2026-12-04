@@ -11,15 +11,9 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd -P)
 work=$(mktemp -d "$out/objects.XXXXXX")
 kernels="$root/src/kernels"
-simpler="$root/third_party/simpler/src"
-hbg="$simpler/a5/runtime/host_build_graph"
-pto="$root/third_party/pto-isa/include"
 tools="$sdk/bin"
-inc=("-I$hbg/runtime" "-I$pto" "-I$pto/pto" "-I$simpler/a5/platform/onboard/aicore"
-     "-I$simpler/a5/platform/include" "-I$simpler/common/platform/include" "-I$simpler/common/task_interface"
-     "-I$simpler/common" "-I$hbg/aicore" "-I$hbg/common" "-I$simpler/a5/runtime" "-I$simpler/common/host_build_graph"
-     "-I$root/third_party/DeepGEMM-Ascend/deep_gemm/include" "-I$sdk/asc" "-I$sdk/asc/include"
-     "-I$sdk/asc/include/basic_api" "-I$sdk/include")
+inc=("-I$root/src" "-I$root/src/abi" "-I$sdk/include" "-I$sdk/include/pto"
+     "-I$sdk/asc" "-I$sdk/asc/include" "-I$sdk/asc/include/basic_api")
 flags=(-c -O3 -g -x cce -Wall -std=c++17 --cce-aicore-only -mllvm -cce-aicore-stack-size=0x8000
        -mllvm -cce-aicore-function-stack-size=0x8000 -mllvm -cce-aicore-record-overflow=false
        -mllvm -cce-aicore-addr-transform -mllvm -cce-aicore-dcci-insert-for-scalar=false

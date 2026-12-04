@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: CANN-Open-Software-License-2.0 AND MIT
 // A5 分页打分流水源自 DeepGEMM-Ascend 的 mqa_logits.hpp，授权见 LICENSE.DeepGEMM。
 #pragma once
-#include <deep_gemm/mqa_logits.hpp>
+#include "paged_score_helpers.hpp"
 #include <pto/pto-inst.hpp>
 
 namespace c2a_score {

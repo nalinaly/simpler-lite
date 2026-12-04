@@ -37,7 +37,7 @@ mkdir -p "$LITE_OUT/import"
 | 源端数据 | 怎样使用 | 本仓落点 |
 |---|---|---|
 | `kernel_config.py` 中的 `KERNELS` | 按 `func_id`、`name`、`core_type`、`source`、`vpto_sources` 匹配函数、C++ 文件和向量函数。MIX 逐角色匹配。 | [函数编号、实现别名及源码路径](../src/kernels/sources.tsv) |
-| 编译生成的 `kernels/`、原模型注册到 `pl.jit.extern` 的 C++ 和头文件 | 保存实际编译的翻译单元。对 AIC、AIV 使用原编译参数加 `-MD -MF` 获取传递头文件，复制用到的非系统、非 CANN 文件，保留相对路径及许可证。 | [业务代码](../src/kernels/) 和 [头文件来源](../third_party/README.md) |
+| 编译生成的 `kernels/`、原模型注册到 `pl.jit.extern` 的 C++ 和头文件 | 保存实际编译的翻译单元。对 AIC、AIV 使用原编译参数加 `-MD -MF` 获取传递头文件，从目标 CANN 读取 PTO 头文件，将其余实际调用的实现按调度和算子分别收入源码，保留来源、署名和许可证。 | [业务代码](../src/kernels/) 和 [源码来源](source-origins.md) |
 | 生成的 `orchestration/*.cpp`、原 Worker 建出的任务图 | 对照 `rt_submit_*`、`CoreTaskArgs`、张量视图、标量和真实任务依赖，登记 task ID、各角色函数、block 数、`sync_start` 与前驱。L2 可核对成员分配；分支取值、步长和实参要从实际编排和参数取得。 | [任务及每项参数的规格](../model/c2a_128k.json) |
 | `compiled_meta.json`、算子输入 ABI、两步实际缓冲 | 固定参数顺序、外部与临时张量、字节数、dtype、shape、stride、元素起始位置和可写标志。本例有 58 个外部缓冲。权重预打包在 Host 准备阶段完成。 | [调用方 ABI](../model/inputs.json) |
 
