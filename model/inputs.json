@@ -1,0 +1,578 @@
+{
+  "parameters": [
+    {
+      "name": "prev_sublayer",
+      "dtype": "bfloat16",
+      "shape": [
+        "T_DYN",
+        5120
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "prev_residual",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4,
+        5120
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "prev_post_mix",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "prev_residual_mix",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4,
+        4
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "pre_mix",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "hc_attn_fn",
+      "dtype": "float32",
+      "shape": [
+        24,
+        20480
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "hc_attn_scale",
+      "dtype": "float32",
+      "shape": [
+        3
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "hc_attn_base",
+      "dtype": "float32",
+      "shape": [
+        24
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "attn_norm_weight",
+      "dtype": "bfloat16",
+      "shape": [
+        5120
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "wq_a",
+      "dtype": "float8_e4m3fn",
+      "shape": [
+        5120,
+        1280
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "wq_a_scale",
+      "dtype": "float8_e8m0fnu",
+      "shape": [
+        160,
+        1280
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "q_norm_weight",
+      "dtype": "bfloat16",
+      "shape": [
+        1280
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "wq_b",
+      "dtype": "float8_e4m3fn",
+      "shape": [
+        1280,
+        32768
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "wq_b_scale",
+      "dtype": "float8_e8m0fnu",
+      "shape": [
+        40,
+        32768
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "wkv",
+      "dtype": "float8_e4m3fn",
+      "shape": [
+        5120,
+        512
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "wkv_scale",
+      "dtype": "float8_e8m0fnu",
+      "shape": [
+        160,
+        512
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "kv_norm_weight",
+      "dtype": "bfloat16",
+      "shape": [
+        512
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "attn_sink",
+      "dtype": "float32",
+      "shape": [
+        64
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "wo_a",
+      "dtype": "float8_e4m3fn",
+      "shape": [
+        8,
+        1024,
+        4096
+      ],
+      "direction": "In",
+      "call_shape": [
+        8,
+        4096,
+        1024
+      ],
+      "call_dtype": "float8_e4m3fn"
+    },
+    {
+      "name": "wo_a_scale",
+      "dtype": "int16",
+      "shape": [
+        8,
+        64,
+        1024
+      ],
+      "direction": "In",
+      "call_shape": [
+        8,
+        128,
+        1024
+      ],
+      "call_dtype": "float8_e8m0fnu"
+    },
+    {
+      "name": "wo_b",
+      "dtype": "float8_e4m3fn",
+      "shape": [
+        5120,
+        8192
+      ],
+      "direction": "In",
+      "call_shape": [
+        8192,
+        5120
+      ],
+      "call_dtype": "float8_e4m3fn"
+    },
+    {
+      "name": "wo_b_scale",
+      "dtype": "int16",
+      "shape": [
+        128,
+        5120
+      ],
+      "direction": "In",
+      "call_shape": [
+        256,
+        5120
+      ],
+      "call_dtype": "float8_e8m0fnu"
+    },
+    {
+      "name": "rope_cos",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        32
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "rope_sin",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        32
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "window_slots",
+      "dtype": "int64",
+      "shape": [
+        "T_DYN"
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "window_indices",
+      "dtype": "int32",
+      "shape": [
+        "T_DYN",
+        128
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "window_cache",
+      "dtype": "uint8",
+      "shape": [
+        "ORI_BLOCKS_DYN",
+        128,
+        1,
+        528
+      ],
+      "direction": "InOut"
+    },
+    {
+      "name": "compressed_cache",
+      "dtype": "uint8",
+      "shape": [
+        "CMP_BLOCKS_DYN",
+        64,
+        1,
+        288
+      ],
+      "direction": "InOut"
+    },
+    {
+      "name": "token_to_req_indices",
+      "dtype": "int32",
+      "shape": [
+        "T_DYN"
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "compressed_lens",
+      "dtype": "int32",
+      "shape": [
+        "T_DYN"
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "index_cache",
+      "dtype": "uint8",
+      "shape": [
+        "INDEX_BLOCKS_DYN",
+        64,
+        1,
+        68
+      ],
+      "direction": "InOut"
+    },
+    {
+      "name": "index_block_table",
+      "dtype": "int32",
+      "shape": [
+        "B_DYN",
+        "TABLE_DYN"
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "position_ids",
+      "dtype": "int32",
+      "shape": [
+        "T_DYN"
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "compressed_rope_cos",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        32
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "compressed_rope_sin",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        32
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "compressor_wkv",
+      "dtype": "bfloat16",
+      "shape": [
+        5120,
+        512
+      ],
+      "direction": "In",
+      "storage_shape": [
+        1,
+        32,
+        320,
+        16,
+        16
+      ]
+    },
+    {
+      "name": "compressor_wgate",
+      "dtype": "bfloat16",
+      "shape": [
+        5120,
+        512
+      ],
+      "direction": "In",
+      "storage_shape": [
+        1,
+        32,
+        320,
+        16,
+        16
+      ]
+    },
+    {
+      "name": "query_start_loc",
+      "dtype": "int32",
+      "shape": [
+        "Q_START_DYN"
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "state_block_table",
+      "dtype": "int32",
+      "shape": [
+        "B_DYN",
+        1
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "state_cache",
+      "dtype": "float32",
+      "shape": [
+        "STATE_BLOCKS_DYN",
+        8,
+        2,
+        512
+      ],
+      "direction": "InOut"
+    },
+    {
+      "name": "compressor_norm_weight",
+      "dtype": "bfloat16",
+      "shape": [
+        512
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "compressed_slots",
+      "dtype": "int64",
+      "shape": [
+        "T_DYN"
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "index_wk",
+      "dtype": "bfloat16",
+      "shape": [
+        512,
+        128
+      ],
+      "direction": "In",
+      "storage_shape": [
+        1,
+        8,
+        32,
+        16,
+        16
+      ]
+    },
+    {
+      "name": "index_norm_weight",
+      "dtype": "bfloat16",
+      "shape": [
+        128
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "index_wq_b",
+      "dtype": "float8_e4m3fn",
+      "shape": [
+        1280,
+        4096
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "index_wq_b_scale",
+      "dtype": "float8_e8m0fnu",
+      "shape": [
+        40,
+        4096
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "index_weights_proj",
+      "dtype": "bfloat16",
+      "shape": [
+        5120,
+        32
+      ],
+      "direction": "In",
+      "storage_shape": [
+        1,
+        2,
+        320,
+        16,
+        16
+      ]
+    },
+    {
+      "name": "topk_indices",
+      "dtype": "int32",
+      "shape": [
+        "T_DYN",
+        512
+      ],
+      "direction": "InOut"
+    },
+    {
+      "name": "hc_ffn_fn",
+      "dtype": "float32",
+      "shape": [
+        24,
+        20480
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "hc_ffn_scale",
+      "dtype": "float32",
+      "shape": [
+        3
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "hc_ffn_base",
+      "dtype": "float32",
+      "shape": [
+        24
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "ffn_norm_weight",
+      "dtype": "bfloat16",
+      "shape": [
+        5120
+      ],
+      "direction": "In"
+    },
+    {
+      "name": "attention_hidden",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4,
+        5120
+      ],
+      "direction": "Out"
+    },
+    {
+      "name": "ffn_input",
+      "dtype": "bfloat16",
+      "shape": [
+        "T_DYN",
+        5120
+      ],
+      "direction": "Out"
+    },
+    {
+      "name": "x_mixed",
+      "dtype": "bfloat16",
+      "shape": [
+        "T_DYN",
+        5120
+      ],
+      "direction": "Out"
+    },
+    {
+      "name": "next_pre_mix",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4
+      ],
+      "direction": "Out"
+    },
+    {
+      "name": "post_mix",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4
+      ],
+      "direction": "Out"
+    },
+    {
+      "name": "residual_mix",
+      "dtype": "float32",
+      "shape": [
+        "T_DYN",
+        4,
+        4
+      ],
+      "direction": "Out"
+    }
+  ],
+  "wv_o_layout": "deepinfer_packed",
+  "fixed_dimensions": {
+    "T_DYN": 96
+  },
+  "required_clusters": 32
+}

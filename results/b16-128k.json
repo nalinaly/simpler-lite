@@ -1,0 +1,114 @@
+{
+  "device": 4,
+  "job": "task_20261204_152025_170046315629",
+  "members": 775,
+  "batch": 16,
+  "dspark": 5,
+  "history": 131072,
+  "segments": {
+    "A1": {
+      "readings": [
+        {
+          "incore_us": 227.291
+        },
+        {
+          "incore_us": 224.433
+        },
+        {
+          "incore_us": 226.393
+        },
+        {
+          "incore_us": 225.05
+        },
+        {
+          "incore_us": 224.952
+        }
+      ],
+      "mean_us": 225.6238
+    },
+    "B1": {
+      "readings": [
+        {
+          "incore_us": 222.836,
+          "mix_us": 227.868,
+          "stream_us": 246.057
+        },
+        {
+          "incore_us": 223.538,
+          "mix_us": 228.751,
+          "stream_us": 246.325
+        },
+        {
+          "incore_us": 222.992,
+          "mix_us": 227.978,
+          "stream_us": 245.234
+        },
+        {
+          "incore_us": 222.975,
+          "mix_us": 227.998,
+          "stream_us": 259.199
+        },
+        {
+          "incore_us": 223.514,
+          "mix_us": 228.557,
+          "stream_us": 245.579
+        }
+      ],
+      "mean_us": 223.171
+    },
+    "B2": {
+      "readings": [
+        {
+          "incore_us": 224.566,
+          "mix_us": 229.646,
+          "stream_us": 261.779
+        },
+        {
+          "incore_us": 223.041,
+          "mix_us": 228.068,
+          "stream_us": 248.618
+        },
+        {
+          "incore_us": 228.195,
+          "mix_us": 233.425,
+          "stream_us": 254.768
+        },
+        {
+          "incore_us": 223.724,
+          "mix_us": 228.755,
+          "stream_us": 250.058
+        },
+        {
+          "incore_us": 223.127,
+          "mix_us": 228.057,
+          "stream_us": 249.364
+        }
+      ],
+      "mean_us": 224.5306
+    },
+    "A2": {
+      "readings": [
+        {
+          "incore_us": 256.856
+        },
+        {
+          "incore_us": 225.07
+        },
+        {
+          "incore_us": 223.868
+        },
+        {
+          "incore_us": 225.088
+        },
+        {
+          "incore_us": 224.907
+        }
+      ],
+      "mean_us": 231.1578
+    }
+  },
+  "means_us": {
+    "A": 228.3908,
+    "B": 223.8508
+  }
+}

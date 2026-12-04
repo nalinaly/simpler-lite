@@ -1,0 +1,9 @@
+Device_id,Op Name,Task Type,Block Num,Mix Block Num,Task Duration(us)
+4,c2a_full_0,MIX_AIC,32,64,260.230
+4,c2a_full_0,MIX_AIC,32,64,229.777
+4,c2a_full_0,MIX_AIC,32,64,229.791
+4,c2a_full_0,MIX_AIC,32,64,234.065
+4,c2a_full_0,MIX_AIC,32,64,229.677
+4,c2a_full_0,MIX_AIC,32,64,230.537
+4,c2a_full_0,MIX_AIC,32,64,229.261
+4,c2a_full_0,MIX_AIC,32,64,214.644
