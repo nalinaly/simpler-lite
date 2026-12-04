@@ -123,4 +123,8 @@ export PYTHONPATH="$LITE_OUT:${PYTHONPATH:-}"
 
 原生运行的两步输出、Top512 顺序、四块完整缓存均与原 MPMD 逐字节一致。独立诊断核对了 **775/775** 个成员的实际 worker、逻辑 block 和核内顺序。另一次 CANN msprof 采集记录 **8 次 forward、8 条 MIX_AIC、0 条 AICPU**，每条都是 `c2a_full_0`，Block Num 为 32、Mix Block Num 为 64。[CANN 算子记录](results/cann-operator-trace.csv)
 
-源码保留 PyPTO、Simpler、DeepGEMM-Ascend 和 FlashMLA 的许可声明。[工程许可](LICENSE) · [DeepGEMM-Ascend 许可](licenses/DeepGEMM-Ascend.txt) · [FlashMLA 许可](src/kernels/flash_mla/LICENSE.FlashMLA)
+## 许可证
+
+本项目的根许可证为 **CANN Open Software License Agreement Version 2.0**，沿用 Simpler 的许可证。[根目录 LICENSE](LICENSE)
+
+部分业务核使用了 DeepSeek 发布的 MIT 代码。FlashMLA 的稀疏注意力实现、基于 DeepGEMM-Ascend 的核内代码，以及索引选择中来自 DeepSelect 的片段，分别保留相应的上游版权声明。具体文件的许可标注见文件头。[FlashMLA 声明](src/kernels/flash_mla/LICENSE.FlashMLA) · [DeepGEMM-Ascend 声明](src/kernels/native/LICENSE.DeepGEMM) · [索引选择器中的声明](src/kernels/native/lightning_indexer.cpp)
