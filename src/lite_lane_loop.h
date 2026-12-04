@@ -409,7 +409,7 @@ inline __aicore__ void percounter_clear_mix_signal() {
 }
 
 #include "calendar_args_dump.h"
-#include "calendar_loop.h"
+#include "scheduler/calendar_loop.h"
 
 template <bool Empty = false>
 inline __aicore__ AicoreWorkWindow run_percounter_lane(

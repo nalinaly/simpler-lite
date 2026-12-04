@@ -1,41 +1,30 @@
 # simpler-lite
 
-在 Ascend 950DT 上，把 DeepSeek-V4.1 Flash 第 2 层 C2A-full 的 **Percounter MPMD 设备调度器和 22 个业务 task** 链接成一个独立 Ascend C MIX kernel。从前一 MoE 后的 HC post 到下一 MoE 前的 mHC Sinkhorn，一次 forward 在调用方 stream 上调用一次 `rtKernelLaunchWithHandleV2`，`blockDim=32`，共 32 AIC、64 AIV。部署端只使用 CANN 和 C++。
+在 Ascend 950DT 上，把 DeepSeek-V4.1 Flash 第 2 层 C2A-full 的 **Percounter MPMD 设备调度器和 22 个业务 task** 链接成一个独立 Ascend C MIX kernel。从前一 MoE 后的 HC post 到下一 MoE 前的 mHC Sinkhorn，一次 forward 在调用方 stream 上调用一次 `rtKernelLaunchWithHandleV2`，`blockDim=32`，共 32 AIC、64 AIV。执行时由 CANN 加载这个 MIX。
 
 首版规格为单卡 B16、Dspark=5、每请求 131072 个历史 token、96 行输入容量。它使用原 MPMD 的 `deepinfer_packed` WV/O 权重，以及相同的页表、四块可写缓存、Top512 和六个数值输出。[58 个张量的顺序、类型与布局](model/inputs.json)
 
-## 从源码构建独立 MIX
+## 在 A5 上独立构建和执行
 
-22 个 task 对应的 AIC/AIV 实现、FlashMLA、原生 C++ 和 93 个 VPTO 文本源文件在 `src/kernels/`。按 [函数与源文件映射](src/kernels/sources.json) 可以从 task 的函数名找到实现。[独立 MIX 入口](src/mix_entry.cpp) 调用 [Percounter 设备调度循环](src/lite_lane_loop.h)。
-
-在 Linux aarch64 上加载 CANN 9.3.0，安装 PTOAS 0.79 并将 `ptoas` 加到 `PATH`。构建需要 Python 3、C++ 编译器和以下三个源码目录的头文件。部署端使用 CANN。
+使用 Linux aarch64、A5 驱动和 CANN Toolkit 9.3.0。构建入口是 Bash 脚本，调用 Toolkit 自带的 CCEC、Bisheng 和链接器，Host 端使用 Linux 标准 C/C++ 头文件、启动对象和运行库。22 个业务 task、设备调度循环、编译用的头文件和 B16/128K 的 PGO 日历均在本仓。取到源码后可离线构建。
 
 ```bash
 git clone --depth=1 https://github.com/nalinaly/simpler-lite.git
 cd simpler-lite
 source /usr/local/Ascend/cann/set_env.sh
-export LITE_OUT="$PWD/build"
-mkdir -p "$LITE_OUT/deps"
-
-# 获取与模型和调度 ABI 对应的版本
-fetch_source() {
-    git init -q "$3" &&
-    git -C "$3" fetch --depth=1 "$1" "$2" &&
-    git -C "$3" checkout --detach FETCH_HEAD
-}
-fetch_source https://github.com/hw-native-sys/simpler.git 5a03caab6873dbb70227fe10381d5c3e70bf0d7b "$LITE_OUT/deps/simpler"
-fetch_source https://github.com/hw-native-sys/pto-isa.git 01439aa71c1affc1751d60efa55324978bcfc533 "$LITE_OUT/deps/pto-isa"
-fetch_source https://github.com/deepseek-ai/DeepGEMM-Ascend.git fd5d22d85e17d6b47bab5587a53cde4a7c3c7cf7 "$LITE_OUT/deps/DeepGEMM-Ascend"
-export SIMPLER_ROOT="$LITE_OUT/deps/simpler"
-export PTO_ISA_ROOT="$LITE_OUT/deps/pto-isa"
-export DEEPGEMM_ASCEND_ROOT="$LITE_OUT/deps/DeepGEMM-Ascend"
-
-python3 tools/build_kernel.py "$LITE_OUT" --jobs 6
-bash tools/build_launcher.sh "$LITE_OUT"
-gzip -dc model/c2a_128k.bin.gz > "$LITE_OUT/model.bin"
+bash build.sh
+build/lite_run --example build/model.bin build/c2a_full.o "${TASK_DEVICE:-${DEVICE_ID:?请设置 DEVICE_ID}}"
 ```
 
-已有这三个版本的源码时，可直接设置对应的路径。`build_kernel.py` 从源码编译 `c2a_full.o` 和带逐成员计时的 `c2a_trace.o`，二者共用本次编译的业务核。随仓的 `model/c2a_128k.bin.gz` 是 B16、128K 已训练的 PGO 调度数据，包含日历、张量描述符和地址重定位表。可按下文重新训练生成。权重和输入由调用方提供。
+将 `DEVICE_ID` 设为要运行的 A5 设备号。队列作业已设置单卡 `TASK_DEVICE` 时，可省略最后一个参数。示例在本地为 16 个请求构造 128K 历史的页表、58 个输入与输出缓冲，以及零权重，只发射一次 MIX。它检查全部 96 个核完成执行、六个数值输出和每行 512 个互异的合法物理索引。真实权重与 KV 由调用方通过同一 ABI 传入。[示例输入与校验](src/example.cpp)
+
+构建产出 `build/c2a_full.o`、诊断版 `build/c2a_trace.o`、`build/model.bin` 和 `build/lite_run`。可用 `JOBS=12 bash build.sh /path/to/output` 调整并发数和输出目录。
+
+- 设备从 [MIX 入口](src/mix_entry.cpp) 进入仓内的 [Percounter 日历循环](src/scheduler/calendar_loop.h)，按各核的 PGO 排布执行任务。业务分发在 [lite_lane_loop.h](src/lite_lane_loop.h)。
+- [业务函数表](src/kernels/sources.tsv) 列出编号、AIC/AIV 角色和实现文件。93 个向量函数同时保留 VPTO 文本 `.pto` 和对应的 LLVM IR `.ll`。默认构建把 `.ll` 直接交给 Bisheng，其余 C++ 由 CCEC 编译。
+- [仓内头文件的来源和许可证](third_party/README.md) 记录本版使用的源码范围。[调度模型](model/c2a_128k.bin.gz) 含预训练日历、张量描述符及地址重定位表。
+
+## 在 C++ 中调用
 
 业务侧在已建立的 ACL device context 中创建一个 `lite::Program`，把 `src/program.cpp` 编进调用方并链接 `ascendcl`、`runtime`。调用示意如下，`buffers` 为上述 58 个张量的设备地址。
 
@@ -49,7 +38,7 @@ program.launch(stream);
 
 ## 使用验证数据
 
-`lite_run` 接受模型包、ELF、两步测试数据和结果目录。测试数据由下方的 `tools/train.py` 生成，也可从构建机复制这四个子目录：
+`lite_run` 接受模型包、ELF、两步测试数据和结果目录。已有两步参考时，将下列四个子目录传给 `lite_run` 做完整回归。
 
 | 子目录 | 内容 |
 |---|---|
@@ -57,9 +46,10 @@ program.launch(stream);
 | `step2/` | 第二步的动态输入，延续第一步写回的缓存 |
 | `expected1/`、`expected2/` | 原 MPMD 的六个数值输出、Top512 和四份完整缓存 |
 
-在分配单张 A5 的作业中运行。使用 `task-submit` 时配置目标工作区的 `performance-task-submit.conf`：
+已有这些数据且使用 `task-submit` 队列时，可按以下命令运行。
 
 ```bash
+export LITE_OUT="$PWD/build"
 export LITE_DATA=/absolute/path/to/prepared
 export TASKQUEUE_DEVICE_CONF=/absolute/path/to/performance-task-submit.conf
 task-submit --device auto --device-num 1 \
@@ -76,40 +66,7 @@ task-submit --device auto --device-num 1 \
 - 调用入口由 96 核分摊清零本轮 CntNotify，每簇 V0 初始化 SSBUF，经过一次满核硬同步后进入日历。原 peer DMB 提醒替换为上游已有的 CntNotify 定期复查：这些等待行首次立即检查，未就绪再按 300 个 SYS_CNT tick 复查。对于 `sync_start` 的 FlashMLA、WV/O，继续按日历由簇领队观察依赖。每个核完成最后一行后直接返回。
 - AIV 入口复用上游的 SIMD/SIMT 元数据生成方式，以支持压缩计划等业务函数里的 SIMT 指令。`c2a_trace.o` 是额外的诊断构建，它记录每个物理核实际执行的 task、逻辑 block 和时钟区间。正式性能使用 `c2a_full.o`。
 
-## 重新训练 PGO 并生成验证数据
-
-需要重新训练排布或生成两步板端参考时，使用与设备头文件相同提交的 Simpler、其 A5 host_build_graph 构建目录以及原模型的 PyPTO 和 torch-npu 环境。[原版 C2A-full MPMD 和 fixture 构建说明](https://github.com/nalinaly/pypto-lib/tree/0b7a477d256903fc2d4fecafce4ae5b84e6367f2/models/deepseek_v4_1_flash/c2a_full_attention)
-
-1. 准备原 MPMD 编译目录和 128K 的两步 fixture。原模型编译选项为 `--wv-o-layout deepinfer_packed`，编译过程需要 `DEEPGEMM_ASCEND_ROOT`。保留 `kernel_config.py`、`c2a_abi.json`、`c2a_callable.bin`、生成的业务源码/VPTO，以及配置中引用的外部原始源码。
-2. 配置下列路径。编译业务核的 Python 环境与运行原 MPMD Worker 的 torch-npu 环境可以不同；`build_exporter.py` 使用训练 Python 的 ABI。该进程应加载同一个 Simpler checkout 的 Python binding 和 host 动态库。
-3. 使用单卡作业训练并导出。训练第一步使用 96 行实际数据。导出后运行原 MPMD 两步，逐项核对 CPU golden，然后生成测试输入、设备输出参考及可移植模型包。
-
-```bash
-export SIMPLER_ROOT=/absolute/path/to/simpler
-# 该目录下含 host/compile_commands.json 和 aicore/CMakeFiles/aicore_kernel.dir/build.make
-export SIMPLER_CACHE=/absolute/path/to/cache/a5/onboard/host_build_graph
-export NB_ROOT=/absolute/path/to/python/site-packages/nanobind
-export MPMD=/absolute/path/to/original/mpmd/artifact
-export FIXTURE=/absolute/path/to/original/128k/fixture
-export LITE_OUT="$PWD/build"
-export LITE_SRC="$PWD"
-# TRAIN_PY 为原 MPMD 运行环境的 Python 解释器
-"$TRAIN_PY" tools/build_exporter.py
-bash tools/build_launcher.sh "$LITE_OUT"
-
-# 下列命令在同一个已分配单卡的作业内执行。PYTHONPATH 同时需包含原 MPMD 模型和 Simpler 的模块。
-export PYTHONPATH="$LITE_OUT:${PYTHONPATH:-}"
-"$TRAIN_PY" "$LITE_SRC/tools/train.py" --mpmd "$MPMD" --fixture "$FIXTURE" --output "$LITE_OUT/prepared"
-"$TRAIN_PY" "$LITE_SRC/tools/pack.py" "$LITE_OUT/prepared" "$LITE_OUT/model.bin"
-"$LITE_OUT/lite_run" "$LITE_OUT/model.bin" "$LITE_OUT/c2a_full.o" "$LITE_OUT/prepared" "$LITE_OUT/native"
-```
-
-复测完整对照时，在同一个单卡作业里运行下列命令。`--output` 使用新的目录。`compare.py` 会完成独立训练和打包，A1、A2 全程保留同一个原 MPMD Worker。B1、B2 分别通过独立 C++ 进程执行，最后将额外诊断采集的 775 个实际物理核位置及核内顺序与同轮训练命中的 MPMD L2 逐项比较。
-
-```bash
-"$TRAIN_PY" "$LITE_SRC/tools/compare.py" --mpmd "$MPMD" --fixture "$FIXTURE" \
-  --build "$LITE_OUT" --output "$LITE_OUT/comparison-$TASKQUEUE_TASK_ID"
-```
+如需从原 MPMD 重新训练日历或生成两步参考，见[模型数据维护说明](docs/retrain.md)。
 
 ## A5 实测
 

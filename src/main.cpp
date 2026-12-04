@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-CANN-Open-Software-License-2.0
-#include "program.h"
+#include "example.h"
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -7,10 +7,28 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
 using lite::check;
+
+// 命令行进程独占这次 ACL 初始化，设备对象在 stream 和模型释放后退出。
+struct AclSession {
+    int device;
+    explicit AclSession(int id) : device(id) {
+        check(aclInit(nullptr), "aclInit");
+        const auto status = aclrtSetDevice(device);
+        if (status != ACL_SUCCESS) {
+            aclFinalize();
+            check(status, "aclrtSetDevice");
+        }
+    }
+    ~AclSession() {
+        aclrtResetDevice(device);
+        aclFinalize();
+    }
+};
 
 struct Context {
     aclrtStream stream{};
@@ -30,29 +48,45 @@ std::vector<uint8_t> load(const fs::path &path, size_t bytes) {
     return v;
 }
 int run(int argc, char **argv) {
-    if (argc != 5) throw std::invalid_argument("用法：lite_run 模型包 MIX文件 输入目录 结果目录");
-    const char *allocated = std::getenv("TASK_DEVICE");
+    const bool example = argc >= 2 && std::string(argv[1]) == "--example";
+    if ((!example && argc != 5) || (example && argc != 4 && argc != 5))
+        throw std::invalid_argument("用法：lite_run --example 模型包 MIX文件 [设备号] 或 lite_run 模型包 MIX文件 输入目录 结果目录");
+    const char *allocated = example && argc == 5 ? argv[4] : std::getenv("TASK_DEVICE");
     std::string ids = allocated ? allocated : "";
     if (ids.empty() || ids.find_first_not_of("0123456789") != std::string::npos)
-        throw std::runtime_error("需要单卡 TASK_DEVICE");
-    fs::path data = argv[3], out = argv[4];
-    fs::create_directories(out);
-    std::ofstream(out / "TASK_DEVICE") << ids << "\n";
-    check(aclInit(nullptr), "aclInit");
-    check(aclrtSetDevice(std::stoi(ids)), "aclrtSetDevice");
+        throw std::invalid_argument("请指定一个设备号或设置单卡 TASK_DEVICE");
+    fs::path data, out;
+    if (!example) {
+        data = argv[3];
+        out = argv[4];
+        fs::create_directories(out);
+        std::ofstream(out / "TASK_DEVICE") << ids << "\n";
+    }
+    AclSession session(std::stoi(ids));
     Context ctx;
     check(aclrtCreateStream(&ctx.stream), "aclrtCreateStream");
-    lite::Program model(argv[1], argv[2]);
+    lite::Program model(argv[example ? 2 : 1], argv[example ? 3 : 2]);
     std::vector<std::vector<uint8_t>> initial;
     for (const auto &t : model.inputs()) {
-        initial.push_back(load(data / "step1" / (std::string(t.name) + ".bin"), t.bytes));
+        auto bytes = example ? lite::example_input(t) : load(data / "step1" / (std::string(t.name) + ".bin"), t.bytes);
         void *ptr = nullptr;
         check(aclrtMalloc(&ptr, t.bytes, ACL_MEM_MALLOC_HUGE_FIRST), "张量分配");
         ctx.buffers.push_back(ptr);
-        check(aclrtMemcpy(ptr, t.bytes, initial.back().data(), t.bytes, ACL_MEMCPY_HOST_TO_DEVICE),
-              "张量上传");
+        check(aclrtMemcpy(ptr, t.bytes, bytes.data(), t.bytes, ACL_MEMCPY_HOST_TO_DEVICE), "张量上传");
+        if (!example) initial.push_back(std::move(bytes));
     }
     model.prepare(ctx.buffers);
+    if (example) {
+        model.launch(ctx.stream);
+        check(aclrtSynchronizeStreamWithTimeout(ctx.stream, 15000), "等待示例 MIX");
+        auto lanes = model.results();
+        for (const auto &lane : lanes)
+            if (!lane.begin || lane.end < lane.begin) throw std::runtime_error("示例有未完成的执行核");
+        for (size_t i = 0; i < model.inputs().size(); ++i)
+            lite::check_example_output(model.inputs()[i], ctx.buffers[i]);
+        std::cout << "设备 " << ids << "，单次 MIX 完成，" << lanes.size() << " 个核、六个输出和 Top512 校验通过\n";
+        return 0;
+    }
     auto restore = [&](int step) {
         for (size_t i = 0; i < model.inputs().size(); ++i) {
             const auto &t = model.inputs()[i];
