@@ -3,6 +3,8 @@
 
 import argparse
 import json
+import logging
+import tempfile
 import os
 from pathlib import Path
 
@@ -18,9 +20,16 @@ def save_tensor(path, tensor):
     tensor.contiguous().view(torch.uint8).cpu().numpy().tofile(path)
 
 
-def main(args, after_training=None):
-    import _lite_export
+def calendar_hits():
+    # Worker 将本进程的 Host 端 INFO 记录写入当前会话目录。
+    logs = Path(tempfile.gettempdir()).glob(f"simpler-host-logs-*/*.{os.getpid()}.log")
+    return sum(path.read_bytes().count(b"A5 calendar: HIT plan=") for path in logs)
 
+
+def main(args, after_training=None):
+    from calendar_from_trace import export
+
+    logging.getLogger("simpler").setLevel(logging.INFO)
     assigned = os.environ["TASK_DEVICE"]
     if not assigned.isdecimal():
         raise ValueError("需要队列分配一张 A5")
@@ -29,7 +38,6 @@ def main(args, after_training=None):
     out = args.output
     out.mkdir(parents=True, exist_ok=True)
     (out / "TASK_DEVICE").write_text(assigned + "\n")
-    model = json.loads((Path(__file__).resolve().parents[1] / "model/c2a_128k.json").read_text())
     manifest = json.loads((args.fixture / "manifest.json").read_text())
     if (manifest["history"], manifest["batch"]) != (131072, 16):
         raise ValueError("需要第 2 层 B16、128K fixture")
@@ -47,27 +55,13 @@ def main(args, after_training=None):
             dest.mkdir(exist_ok=True)
             cfg.enable_chip_swimlane = 2
             cfg.output_prefix = str(dest.resolve())
+            before = calendar_hits() if i == 2 else 0
             op(**values)
             torch.npu.synchronize()
             op.prepare_capture()
-        rt = op._runtime
-        slot = rt.worker._identity_registry[rt.handle.digest].slot_id
-        rows = [
-            [
-                t["id"],
-                *t["kernels"],
-                t["blocks"],
-                int(t["sync_start"]),
-                len(t["tensors"]),
-                len(t["scalars"]),
-                *t["predecessors"],
-            ]
-            for t in model["tasks"]
-        ]
-        plan = _lite_export.export_plan(rt.worker._chip_worker, slot, rows)
-        (out / "calendar.bin").write_bytes(plan.pop("state"))
-        (out / "calendar.json").write_text(json.dumps(plan, indent=2) + "\n")
-        print("已导出", plan, flush=True)
+            if i == 2 and calendar_hits() <= before:
+                raise RuntimeError("本次 L2 执行未观察到 PGO HIT，无法导出热排布")
+        export(out / "train-2/chip_swimlane_records.json", out)
         cfg.enable_chip_swimlane = 0
         reset()
         previous = None

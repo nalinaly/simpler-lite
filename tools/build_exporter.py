@@ -1,43 +1,29 @@
 # SPDX-License-Identifier: LicenseRef-CANN-Open-Software-License-2.0
-"""使用与训练 Worker 相同的 Host 编译参数和 nanobind ABI 编译离线导出扩展。"""
-
-import json
+"""维护端从指定的 Simpler 源码构建日历生成器。部署构建只使用 build.sh。"""
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sysconfig
 
 
 def build():
-    cache = Path(os.environ["SIMPLER_CACHE"])
-    src = Path(os.environ["SIMPLER_ROOT"])
+    src = Path(os.environ["SIMPLER_ROOT"]).resolve() / "src"
+    host = src / "a5/runtime/host_build_graph/host"
     out = Path(os.environ["LITE_OUT"]).resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    jobs = json.loads((cache / "host/compile_commands.json").read_text())
-    job = next(j for j in jobs if j["file"].endswith("/runtime_maker.cpp"))
-    flags = [s for s in shlex.split(job["command"]) if s.startswith(("-I", "-D"))]
     nb = Path(os.environ["NB_ROOT"])
-    includes = [sysconfig.get_paths()["include"], nb / "include", nb / "ext/robin_map/include"]
-    lib = src / "build/lib/a5/onboard/host_build_graph"
-    command = [
-        os.environ.get("CXX", "g++"),
-        "-shared",
-        "-fPIC",
-        "-std=c++17",
-        "-O1",
-        "-fvisibility=hidden",
-        *flags,
-        *(f"-I{x}" for x in includes),
-        str(Path(__file__).with_name("export_plan.cpp")),
-        str(nb / "src/nb_combined.cpp"),
-        "-L" + str(lib),
-        "-lhost_runtime",
-        "-Wl,-rpath," + str(lib),
-        "-o",
-        str(out / ("_lite_export" + sysconfig.get_config_var("EXT_SUFFIX"))),
-    ]
-    subprocess.run(command, check=True)
+    out.mkdir(parents=True, exist_ok=True)
+    includes = [host, host / "image", host.parent / "runtime", host.parent / "common",
+                src / "a5/runtime", src / "a5/platform/include", src / "common",
+                src / "common/platform/include", src / "common/task_interface", src / "common/log/include",
+                src / "common/host_build_graph", os.environ["ASCEND_HOME_PATH"] + "/include",
+                sysconfig.get_paths()["include"], nb / "include", nb / "ext/robin_map/include"]
+    sources = ["calendar_image.cpp", "calendar_template.cpp", "calendar_bind.cpp", "calendar_barriers.cpp"]
+    subprocess.run([
+        os.environ.get("CXX", "g++"), "-shared", "-fPIC", "-std=c++17", "-O1", "-fvisibility=hidden",
+        *(f"-I{x}" for x in includes), str(Path(__file__).with_name("export_plan.cpp")),
+        *(str(host / name) for name in sources), str(nb / "src/nb_combined.cpp"), str(src / "common/task_interface/assert_compat.cpp"),
+        "-o", str(out / ("_lite_export" + sysconfig.get_config_var("EXT_SUFFIX")))
+    ], check=True)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-CANN-Open-Software-License-2.0
-// 离线读取 SLITEC01。导出和回读都复用设备 ABI，所有偏移均以字节为单位。
+// 离线读取 SLITEC02。导出和回读都复用设备 ABI，所有偏移均以字节为单位。
 #include "plan_builder.h"
 #include "records.h"
 #include <cctype>
@@ -34,9 +34,10 @@ bool identifier(const std::string &s) {
            std::all_of(s.begin(), s.end(), [&](unsigned char c) { return letter(c) || std::isdigit(c); });
 }
 std::string bits(uint16_t f) {
-    static const char *names[] = {"SYNC_START", "SPMD_DEFER_ONLY", "CONTROL",     "SINK",
+    static const char *names[] = {"SYNC_START", "BARRIER_ONLY_COMPLETION", "CONTROL",     "SINK",
                                   "PREDICATE",  "FANIN",           "INPUT_OWNER", "INPUT_FOLLOWER",
-                                  "PEER",       "SPMD_WAIT",       "SPMD_SEND",   "PACED_WAIT"};
+                                  "INLINE_WAIT", "PREFETCH_SUCCESSOR", "ZERO_MIX_DELTA", "PACED_WAIT",
+                                  "BARRIER_RECEIVE", "COMPLETION_BARRIER"};
     std::string result;
     for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
         const auto bit = 1u << (2 + i);
@@ -93,7 +94,7 @@ public:
         : p(load_model_archive(file)), ctl(read<PercounterControl>(0)), cal(calendar<CalendarRangeHeader>(0)) {
         require(ctl.calendar_offset < p.stats && ctl.image_bytes <= p.stats && ctl.task_count <= 65535 &&
                     cal.worker_count == workers && cal.notify_slots_count == p.slots &&
-                    !cal.peer_endpoints_offset && !cal.peer_fanouts_offset && !cal.patch_offset &&
+                    !cal.has_deferred_tasks && !cal.patch_offset &&
                     !cal.sample_index_offset,
                 "需要单阶段 A5 C2A 的无 peer 日历");
         for (auto r : p.patches) {
@@ -106,6 +107,15 @@ public:
             else
                 require(r.kind == AddressKind::Notify && r.index < p.slots && r.offset < 32, "通知引用越界");
         }
+        auto notify_slot = [&](uint32_t at, uint32_t alias) {
+            if (!refs.count(at)) {
+                require(read<uint64_t>(at) == 0, "预期为空的完成通知");
+                return UINT32_MAX;
+            }
+            const auto &binding = ref(at, AddressKind::Notify);
+            require(binding.offset == alias, "完成通知的别名错误");
+            return binding.index;
+        };
         size_t members = 0;
         uint32_t begin = 0;
         require(calendar<uint32_t>(cal.worker_index_offset) == 0, "无效的核索引");
@@ -115,13 +125,14 @@ public:
             for (; begin < end; ++begin) {
                 const auto r =
                     calendar<CalendarRange>(cal.range_offset + size_t(begin) * sizeof(CalendarRange));
-                require(r.row_count && r.row_count <= p.members - members && !r.pmu_offset, "不支持的日历区间");
+                require(r.row_count && r.row_count <= p.members - members && !r.pmu_offset &&
+                            r.flags == CALENDAR_RANGE_PLAIN_CALLS, "不支持的日历区间");
                 Range run{w, r, {}};
                 for (uint32_t j = 0; j < r.row_count; ++j) {
                     const uint32_t at = r.rows_offset + j * sizeof(CalendarExecutionRow);
                     auto row = calendar<CalendarExecutionRow>(at);
                     const uint16_t role = row.flags & CALENDAR_EXEC_ROLE_MASK;
-                    const uint32_t dr = r.binding_offset + row.dispatch_offset;
+                    const uint32_t dr = r.binding_offset + calendar_dispatch_offset(row.dispatch_and_barriers);
                     auto d = calendar<CalendarDispatch>(dr);
                     const auto ea = r.binding_offset + d.extra_offset;
                     auto extra = calendar<CalendarExecutionExtra>(ea);
@@ -131,9 +142,8 @@ public:
                     uint32_t a = ref(ctl.calendar_offset + dr + offsetof(CalendarDispatch, args_address),
                                      AddressKind::Workspace)
                                      .offset;
-                    auto done = ref(ctl.calendar_offset + dr + offsetof(CalendarDispatch, done_add_cmd),
-                                    AddressKind::Notify);
-                    require(done.offset == 8, "不支持的完成通知别名");
+                    const uint32_t slot = notify_slot(ctl.calendar_offset + dr + offsetof(CalendarDispatch, done_add_cmd), 8);
+                    require(d.profile_task_id == extra.task_id, "业务编号与分发项不符");
                     uint32_t mix = row.mix_delta;
                     if (mix && !(row.flags & (CALENDAR_EXEC_FANIN | CALENDAR_EXEC_INPUT_OWNER |
                                               CALENDAR_EXEC_INPUT_FOLLOWER))) {
@@ -144,7 +154,7 @@ public:
                     extras.emplace(ea, extra);
                     auto &dispatch =
                         dispatches
-                            .emplace(Key{extra.task_id, role}, Dispatch{dr, a, done.index, row.block_count, d})
+                            .emplace(Key{extra.task_id, role}, Dispatch{dr, a, slot, row.block_count, d})
                             .first->second;
                     require(dispatch.relative == dr && dispatch.blocks == row.block_count,
                             "同一任务角色使用不同分发项");
@@ -156,6 +166,17 @@ public:
             }
         }
         require(begin == cal.range_count && members == p.members, "日历成员数量不匹配");
+        // 主仓在 row 表之后保存全部 MIX join。硬屏障接替会合后，部分项不再被行引用。
+        uint32_t join_at = 0;
+        for (const auto &run : ranges)
+            join_at = std::max(join_at, static_cast<uint32_t>(run.wire.rows_offset + run.rows.size() * sizeof(CalendarExecutionRow)));
+        for (const auto &[task, args] : task_args) {
+            const auto first = dispatches.lower_bound({task, 0});
+            const auto last = dispatches.upper_bound({task, 2});
+            if (std::distance(first, last) < 2) continue;
+            for (uint32_t block = 0; block < first->second.blocks; ++block, join_at += sizeof(CalendarLocalJoin))
+                joins.emplace(join_at, calendar<CalendarLocalJoin>(join_at));
+        }
     }
     std::vector<uint32_t> views(uint32_t args) const {
         std::vector<uint32_t> views;
@@ -165,15 +186,9 @@ public:
     }
     // 对齐填充和张量非活动维度从未被设备读取。比较时仅将这些字节清零。
     void clear_unused_bytes() {
-        for (const auto &item : extras) {
-            auto *extra = p.image.data() + ctl.calendar_offset + item.first;
-            std::fill(extra + offsetof(CalendarExecutionExtra, shell_task_id) +
-                          sizeof(CalendarExecutionExtra::shell_task_id),
-                      extra + offsetof(CalendarExecutionExtra, shell_add_cmd), 0);
-        }
         for (size_t i = 0; i < ranges.size(); ++i) {
             auto *range = p.image.data() + ctl.calendar_offset + cal.range_offset + i * sizeof(CalendarRange);
-            std::fill(range + offsetof(CalendarRange, pmu_offset) + sizeof(CalendarRange::pmu_offset),
+            std::fill(range + offsetof(CalendarRange, flags) + sizeof(CalendarRange::flags),
                       range + sizeof(CalendarRange), 0);
         }
         for (auto [task, args] : task_args) {
@@ -213,7 +228,8 @@ std::string range_name(const Range &v, size_t index) {
     return "k" + lane + "Range" + std::to_string(index);
 }
 void emit_workers(std::ostream &o, const Reader &r, const std::map<uint32_t, std::string> &names) {
-    o << "// 每行依次为任务、block、逻辑角色、同步标志、等待数、会合偏移或协作分工。\n";
+    o << "// 每行依次为任务、block、逻辑角色、同步标志、等待数、会合偏移或协作分工、屏障编码。\n";
+    o << "// 屏障编码的位 0–1 指定入口，位 2–3 指定完成，位 4 允许 AIC 在下次调用前接收放行。\n";
     for (size_t i = 0; i < r.ranges.size(); ++i) {
         auto &v = r.ranges[i];
         o << "constexpr Row " << range_name(v, i) << "[] = {\n";
@@ -221,7 +237,7 @@ void emit_workers(std::ostream &o, const Reader &r, const std::map<uint32_t, std
             const auto role = m.row.flags & CALENDAR_EXEC_ROLE_MASK;
             o << "    {" << m.task << ", " << m.row.block_index << ", " << roles[role] << ", "
               << bits(m.row.flags & ~CALENDAR_EXEC_ROLE_MASK) << ", " << m.row.wait_count << ", "
-              << m.join_or_assignment << "},  // " << names.at(m.function) << '\n';
+              << m.join_or_assignment << ", " << (m.row.dispatch_and_barriers & ~CALENDAR_DISPATCH_OFFSET_MASK) << "},  // " << names.at(m.function) << '\n';
         }
         o << "};\n";
     }
@@ -252,8 +268,8 @@ void emit_bindings(std::ostream &o, const Reader &r) {
                 wait_owners.emplace(it->first, key.first);
         }
         o << "    b.dispatch(" << key.first << ", " << roles[key.second] << ", " << d.relative << ", "
-          << d.blocks << ", " << d.wire.kernel_entry - 1 << ", " << d.arguments << ", " << d.slot << ", "
-          << d.wire.waits_offset << ", " << d.wire.extra_offset << ");\n";
+          << d.blocks << ", " << d.wire.kernel_entry - 1 << ", " << d.arguments << ", " << (d.slot == UINT32_MAX ? "UINT32_MAX" : std::to_string(d.slot)) << ", "
+          << d.wire.waits_offset << ", " << d.wire.extra_offset << ", " << d.wire.prefetch_word << "ULL);\n";
     }
     o << "\n    // 依赖等待：日历位置、逻辑通知槽、生产者和计数目标。\n";
     uint32_t previous = UINT32_MAX - 1;
@@ -283,14 +299,16 @@ void emit_bindings(std::ostream &o, const Reader &r) {
     }
     for (auto &[at, e] : r.extras) {
         require(!e.shell_add_cmd && !e.predicate_address, "不支持有条件或嵌套的任务");
-        const auto &p = e.prefetch;
+        require(!e.barrier_defer_wait_count && !e.barrier_defer_wait_offset && !e.may_defer,
+                "不支持延迟完成的任务");
         o << "    b.extra(" << at << ", {" << e.task_id << ", " << e.local_task_id << ", " << e.shell_task_id
-          << ", 0, 0, {" << p.tensor_distance << ", " << p.argument_bytes << ", " << p.tensor_bytes << "}});\n";
+          << ", " << e.timing_slot << ", 0, 0});\n";
     }
     o << "\n    // 簇内会合：AIC、AIV0、AIV1 的到达序号及领队角色。\n";
     for (auto &[at, j] : r.joins) {
-        require(j.leader_lane < 3, "未知的 MIX 领队角色");
-        o << "    b.join(" << at << ", {" << list(j.arrive, 3) << ", " << roles[j.leader_lane] << "});\n";
+        require((j.leader_lane & ~CALENDAR_JOIN_RELEASE_ONLY) < 3, "未知的 MIX 领队角色");
+        o << "    b.join(" << at << ", {" << list(j.arrive, 3) << ", " << roles[j.leader_lane & CALENDAR_JOIN_LANE_MASK]
+          << ((j.leader_lane & CALENDAR_JOIN_RELEASE_ONLY) ? " | CALENDAR_JOIN_RELEASE_ONLY" : "") << "});\n";
     }
 }
 
@@ -298,7 +316,8 @@ void emit_arguments(std::ostream &o, const Reader &r, const std::map<uint32_t, s
     for (auto [task, args] : r.task_args) {
         const auto at = r.ctl.counters_offset + task * sizeof(PercounterCounter);
         auto c = r.read<PercounterCounter>(at);
-        auto slot = r.ref(at + offsetof(PercounterCounter, completion_notify_address), AddressKind::Notify);
+        const auto field = at + offsetof(PercounterCounter, completion_notify_address);
+        const uint32_t slot = r.refs.count(field) ? r.ref(field, AddressKind::Notify).index : UINT32_MAX;
         std::string label;
         for (auto id : c.function_addresses)
             if (id) {
@@ -306,7 +325,7 @@ void emit_arguments(std::ostream &o, const Reader &r, const std::map<uint32_t, s
                 break;
             }
         o << "\n    // t" << task << " " << label << "：完成计数、核入口、张量视图和实参。\n";
-        o << "    b.counter(" << task << ", " << slot.index << ", " << c.completion_notify_target << ", "
+        o << "    b.counter(" << task << ", " << (slot == UINT32_MAX ? "UINT32_MAX" : std::to_string(slot)) << ", " << c.completion_notify_target << ", "
           << c.calendar_defer_bit << ", " << list(c.function_addresses, 3) << ", " << args << ", {"
           << c.prefetch.tensor_distance << ", " << c.prefetch.argument_bytes << ", " << c.prefetch.tensor_bytes
           << "});\n";
@@ -388,6 +407,8 @@ void emit(std::ostream &o, const Reader &r, const std::map<uint32_t, std::string
     HEADER(range_count);
     HEADER(notify_slots_offset);
     HEADER(notify_slots_count);
+    HEADER(barrier_kinds_offset);
+    HEADER(barrier_count);
 #undef HEADER
     o << "    Builder b(" << r.p.image.size() << ", " << r.p.workspace_bytes << ", " << r.p.stats << ", "
       << r.p.error << ", " << r.p.members << ", control, calendar);\n    b.model.inputs = {\n";
@@ -395,8 +416,14 @@ void emit(std::ostream &o, const Reader &r, const std::map<uint32_t, std::string
         o << "        {\"" << t.name << "\", " << t.bytes << ", " << t.writable << ", " << t.dynamic << "},\n";
     o << "    };\n";
     for (size_t i = 0; i < r.ctl.sink_count; ++i) {
-        size_t at = r.ctl.sinks_offset + 4 * i;
-        o << "    b.put(" << at << ", uint32_t{" << r.read<uint32_t>(at) << "});  // 汇点任务\n";
+        size_t at = r.ctl.sinks_offset + 8 * i;
+        o << "    b.put(" << at << ", uint64_t{" << r.read<uint64_t>(at) << "});  // 汇点任务\n";
+    }
+    for (uint32_t i = 0; i < r.cal.barrier_count; ++i) {
+        const auto offset = r.cal.barrier_kinds_offset + i * sizeof(CalendarBarrierKind);
+        o << "    b.put(" << r.ctl.calendar_offset + offset << ", CalendarBarrierKind::"
+          << std::array<const char *, 6>{"None","Cube","Vector","Mix","CubeToMix","VectorToMix"}.at(
+                 static_cast<unsigned>(r.calendar<CalendarBarrierKind>(offset))) << ");\n";
     }
     emit_arguments(o, r, names);
     emit_bindings(o, r);
@@ -408,7 +435,7 @@ void emit(std::ostream &o, const Reader &r, const std::map<uint32_t, std::string
         o << "    b.range(" << run.worker << ", {" << g.rows_offset << ", 0, " << g.binding_offset << ", "
           << g.entry_wait_offset << ", " << g.entry_wait_count << ", " << g.sequence_base << ", 0, "
           << g.exit_wait_offset << ", " << g.exit_wait_count << ", " << g.graph_shell_id << "u, "
-          << g.phase_row_offset << ", 0}, " << range_name(run, i) << ");\n";
+          << g.phase_row_offset << ", 0, " << g.flags << "}, " << range_name(run, i) << ");\n";
     }
     o << "    return b.finish();\n}\n}  // namespace lite\n";
 }

@@ -7,7 +7,6 @@ from pathlib import Path
 import struct
 
 import _lite_export
-from simpler.task_interface import DataType
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = {
@@ -63,7 +62,7 @@ def pack(plan, output):
             size = n * SIZES[dtype]
             pos = alloc(128, 128)
             blob[pos : pos + 128] = _lite_export.tensor_descriptor(
-                DataType[dtype].value, size, origin, shape, strides
+                dtype, size, origin, shape, strides
             )
             desc.append(pos)
             if name in inputs:
@@ -98,7 +97,7 @@ def pack(plan, output):
         ref(pos, 0, 0, offsets[name])
     header = struct.pack(
         "<8s6Q3I4x",
-        b"SLITEC01",
+        b"SLITEC02",
         len(blob),
         total,
         stats,

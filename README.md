@@ -6,7 +6,7 @@
 
 ## 在 A5 上独立构建和执行
 
-使用 Linux aarch64、A5 驱动和 CANN Toolkit 9.3.0。构建入口是 Bash 脚本，调用 Toolkit 自带的 CCEC、Bisheng 和链接器，Host 端使用 Linux 标准 C/C++ 头文件、启动对象和运行库。本仓提供 22 个业务 task、设备调度循环、张量 ABI 和 B16/128K 的 PGO 日历。PTO Tile 和 MIX 元数据头文件由 CANN 提供。取到源码后可离线构建。
+本版在 Linux aarch64、A5 和 CANN Toolkit 9.3.0-beta.1 上验证。构建入口是 Bash 脚本，调用 Toolkit 自带的 CCEC、Bisheng 和链接器，Host 端使用 Linux 标准 C/C++ 头文件、启动对象和运行库。本仓提供 22 个业务 task、设备调度循环、张量 ABI 和 B16/128K 的 PGO 日历。PTO Tile 和 MIX 元数据头文件由 CANN 提供。取到源码后可离线构建。
 
 ```bash
 git clone --depth=1 https://github.com/nalinaly/simpler-lite.git
@@ -34,7 +34,7 @@ program.prepare(buffers);
 program.launch(stream);
 ```
 
-`prepare` 绑定地址并上传日历。相同地址上的后续 decode 可直接调用 `launch`。实例持有独立的 9 个 CntNotify 和设备工作区，58 个外部张量由调用方管理，须在流执行完成前保持有效。并发的独立流使用独立实例。程序对象在其 ACL context 生存期内销毁。完整命令行示例包含设备初始化、缓冲分配、两步执行与校验。[C++ launcher](src/program.cpp) · [可运行的示例](src/main.cpp)
+`prepare` 绑定地址并上传日历。相同地址上的后续 decode 可直接调用 `launch`。实例持有独立的 6 个 CntNotify 和设备工作区，58 个外部张量由调用方管理，须在流执行完成前保持有效。并发的独立流使用独立实例。程序对象在其 ACL context 生存期内销毁。完整命令行示例包含设备初始化、缓冲分配、两步执行与校验。[C++ launcher](src/program.cpp) · [可运行的示例](src/main.cpp)
 
 ## 使用验证数据
 
@@ -61,16 +61,24 @@ task-submit --device auto --device-num 1 \
 
 ## 执行方式
 
-- 训练和导出在同一原 MPMD Worker 中完成。`tools/export_plan.cpp` 在训练停止后读取该 callable 的热 `CalendarPlan`，用上游 `build_range_calendar(..., enable_peer_hints=false)` 构造日历。模型包中的函数、张量和通知地址均可重新绑定。
-- 设备端使用固定版本 Simpler 的 `percounter_calendar_loop`。独立入口通过 `run_member` 调用链接进本镜像的业务函数。每个逻辑 block 的执行位置和顺序、输入等待、MIX 领队、SSBUF 放行和完成发布仍由上游日历解释器执行。核函数按各自 AIC/AIV 架构编译，VPTO 辅助函数一起链接。
-- 调用入口由 96 核分摊清零本轮 CntNotify，每簇 V0 初始化 SSBUF，经过一次满核硬同步后进入日历。原 peer DMB 提醒替换为上游已有的 CntNotify 定期复查：这些等待行首次立即检查，未就绪再按 300 个 SYS_CNT tick 复查。对于 `sync_start` 的 FlashMLA、WV/O，继续按日历由簇领队观察依赖。每个核完成最后一行后直接返回。
+- 随仓日历保留原始 C2A-full 热 PGO 的 96 核放置和 775 个成员。维护端从 L2 提取逐核顺序，用 Simpler `d23b51913` 的 `build_range_calendar` 和 `bind_range_calendar` 重新生成依赖、MIX 会合、硬件屏障与完成通知。[主仓日历生成器](https://github.com/hw-native-sys/simpler/tree/d23b519134cd8ca7999af0a08480d8795acb8570/src/a5/runtime/host_build_graph/host)
+- 每个核读取 64 字节的分发记录，其中包含参数预取范围、诊断用 task 编号和可内联的一项等待。核可在当前成员执行或等待屏障时提前准备后继成员。工作区里的函数编号映射到本 MIX 中对应角色的业务函数。[设备循环](src/scheduler/calendar_loop.h)
+- 96 核共同初始化通知和 SSBUF 后进入日历。本排布有 5 次全 MIX 硬屏障；仅靠屏障完成的生产者跳过 DONE 通知。其他依赖继续使用 CntNotify，标记为定期复查的等待先立即读取，再以 300 个 SYS_CNT tick 重试。部署镜像使用自己的通知槽和跨核标志。
 - AIV 入口复用上游的 SIMD/SIMT 元数据生成方式，以支持压缩计划等业务函数里的 SIMT 指令。`c2a_trace.o` 是额外的诊断构建，它记录每个物理核实际执行的 task、逻辑 block 和时钟区间。正式性能使用 `c2a_full.o`。
 
 从正在运行的算子开始移植，见[将 PyPTO3 算子迁移为只依赖 CANN 的独立程序](docs/pypto3-to-cann-standalone.md)。重新训练本例的排布，见[日历再生成步骤](docs/retrain.md)。
 
 ## A5 实测
 
-2026-12-04，自动分配卡 4，B16、Dspark=5、每请求 128K。表中为首个业务成员开始到最后一个业务成员返回的设备时间，剔除预热。每段五次。
+**2026-12-10，上版与本版的同卡对照。** A 为已发布的 `5d18ef3`，B 为本次蒸馏。两版使用同一份热 PGO 的核分配、相同业务核和输入，均在 CANN 9.3.0-beta.1 上独立编译。A5 单卡 0、B16、Dspark=5、128K 历史；每段预热两次，计时五次，单位为 µs。
+
+| A1 | B1 | B2 | A2 | A 十次均值 | B 十次均值 |
+|---:|---:|---:|---:|---:|---:|
+| 227.757 | 227.629 | 226.144 | 226.338 | 227.048 | 226.886 |
+
+首末业务成员之间的耗时变化为 −0.07%，本轮可视为持平。整个 MIX 的设备时间为 230.763 → 230.125 µs。调用流 Event 均值为 253.716 → 279.335 µs，B2 有一次 459.650 µs，计入均值。96 行和 52 行的两步 decode 均与原 MPMD 参考逐字节一致，含六个输出、Top512 和四份完整缓存。诊断镜像的 775 个成员全部匹配原热排布中的物理核、task、block 和核内顺序。此外，重新运行原 MPMD 得到另一份热排布后，重新生成的日历也通过两步逐字节校验和 775 项成员核对。[20 次读数及 MIX、stream 时间](results/calendar-refresh-20261210.json)
+
+**历史对照：原 MPMD 与首版独立 MIX。** 2026-12-04，自动分配卡 4，B16、Dspark=5、每请求 128K。表中为首个业务成员开始到最后一个业务成员返回的设备时间，剔除预热。每段五次。
 
 | A1 原 MPMD | B1 独立 MIX | B2 独立 MIX | A2 原 MPMD |
 |---:|---:|---:|---:|

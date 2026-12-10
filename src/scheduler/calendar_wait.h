@@ -60,28 +60,20 @@ inline __aicore__ uint32_t retry_cycles(const LaneConfig &cfg, uint32_t blocks, 
 inline __aicore__ unsigned retry_scale(uint32_t remaining) {
     return (remaining > 2U) + (remaining > 8U) + (remaining > 16U);
 }
-// 同步业务核返回后写 ADD。普通与融合等待共用低 24 位计数；高位是导出格式中的延后完成标志。
+// 普通与融合等待共用通知字的低 24 位计数。
 enum class Poll { Ready, Pending, Invalid };
 inline __aicore__ Poll probe(const LaneConfig &cfg, uint64_t command, uint64_t target, uint32_t &remaining) {
     const uint32_t tag = command & CALENDAR_WAIT_TAG_MASK;
     if (!(command & ~CALENDAR_WAIT_TAG_MASK))
         return Poll::Invalid;
-    uint32_t bit = 0;
-    if (tag == CALENDAR_WAIT_DEFER) {
-        const uint32_t index = static_cast<uint8_t>(target >> 24);
-        if ((target >> 32) >= cfg.task_count || index < 24 || index >= 32)
-            return Poll::Invalid;
-        bit = uint32_t{1} << index;
-        target &= CALENDAR_COUNT_MASK;
-    } else if (tag != CALENDAR_WAIT_NOTIFY || target > CALENDAR_COUNT_MASK) {
+    if (tag != CALENDAR_WAIT_NOTIFY || target > CALENDAR_COUNT_MASK)
         return Poll::Invalid;
-    }
     const uint32_t word = notify_word(command);
     const uint32_t count = word & CALENDAR_COUNT_MASK;
     if (count >= target)
         return Poll::Ready;
     remaining = static_cast<uint32_t>(target) - count;
-    return (word & bit) ? Poll::Invalid : Poll::Pending;
+    return Poll::Pending;
 }
 inline __aicore__ bool wait_list(const LaneConfig &cfg, const __gm__ CalendarWait *waits, uint32_t count,
                                  uint32_t retry = 0, bool paced = false) {
@@ -100,9 +92,7 @@ inline __aicore__ bool wait_list(const LaneConfig &cfg, const __gm__ CalendarWai
             if (paced)
                 delay_retry(300);
             else if (++attempts > 2) {
-                const uint32_t scale =
-                    (command & CALENDAR_WAIT_TAG_MASK) == CALENDAR_WAIT_DEFER ? retry_scale(remaining) : 1;
-                delay_retry(retry * scale);
+                delay_retry(retry * retry_scale(remaining));
             }
         }
     }
@@ -117,29 +107,17 @@ inline __aicore__ bool wait_fanin(const LaneConfig &cfg, const __gm__ CalendarWa
     const uint32_t target = static_cast<uint32_t>(packed), producers = packed >> 32;
     if (!address || !target || target > CALENDAR_COUNT_MASK)
         return false;
-    const auto *assigned = waits + 1 + begin;
+
     if (tag == CALENDAR_WAIT_FUSED_FANIN) {
         if (producers < 2 || producers > CALENDAR_FUSED_FANIN_MAX_PRODUCERS || count > 1 ||
             (count && begin >= producers))
             return false;
-        if (count) {
-            const auto descriptor = assigned->target;
-            if (assigned->read_cmd != (address | CALENDAR_WAIT_DEFER) || (descriptor >> 32) >= cfg.task_count ||
-                static_cast<uint32_t>(descriptor) != (((24U + begin) << 24) | target))
-                return false;
-            uint32_t remaining = 0, attempts = 0;
-            for (;;) {
-                const auto state = probe(cfg, address | CALENDAR_WAIT_DEFER, descriptor, remaining);
-                if (state != Poll::Pending)
-                    return state == Poll::Ready;
-                if (++attempts > 2 && remaining > 2)
-                    delay_retry(retry);
-            }
-        }
+        // 同步生产者向共享槽写 ADD，帮助核与其他消费者都等最终阈值。
     } else {
         if (tag != CALENDAR_WAIT_NOTIFY || producers || count > CALENDAR_FANIN_TASKS_PER_LANE || begin > target ||
             count > target - begin)
             return false;
+        const auto *assigned = waits + 1 + begin;
         uint32_t pending = (1U << count) - 1, attempts = 0;
         while (pending) {
             for (uint32_t work = pending; work; work &= work - 1) {
@@ -164,7 +142,8 @@ inline __aicore__ bool wait_fanin(const LaneConfig &cfg, const __gm__ CalendarWa
         if (value >= target)
             return true;
         if (++attempts > 2)
-            delay_retry(retry * retry_scale(target - value));
+            delay_retry(tag == CALENDAR_WAIT_FUSED_FANIN && count ? (target - value > 2 ? retry : 0)
+                                                                  : retry * retry_scale(target - value));
     }
 }
 inline __aicore__ bool follow_input(const LaneConfig &cfg, const __gm__ CalendarWait &wait, uint32_t sequence,

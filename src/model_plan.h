@@ -25,6 +25,6 @@ struct ModelPlan {
 };
 
 ModelPlan make_c2a_128k_plan();
-// 维护工具和持有旧模型的调用方可以显式读取 SLITEC01。
+// 维护工具和持有同版模型的调用方可以显式读取 SLITEC02。
 ModelPlan load_model_archive(const std::string &file);
 } // namespace lite

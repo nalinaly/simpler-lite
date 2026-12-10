@@ -75,17 +75,18 @@ while read -r id role impl name source vf; do
         echo "$id" >> "$work/$role/ids"
         if (( ${#pids[@]} >= jobs )); then wait_batch; fi
     fi
-    printf '    case %s: c2a_member_%s(args); return;\n' "$id" "$impl" >> "$work/$role/cases"
+    printf '    case %s: return &c2a_member_%s;\n' "$id" "$impl" >> "$work/$role/cases"
 done < "$kernels/sources.tsv"
 wait_batch
 
 for role in aic aiv; do
     dir="$work/$role"
     {
-        echo 'static inline __aicore__ void run_member(unsigned id, __gm__ int64_t *args) {'
+        echo 'using MemberFunction = void (*)(__gm__ int64_t *);'
+        echo 'static inline __aicore__ MemberFunction resolve_member(unsigned id) {'
         echo '    switch (id) {'
         cat "$dir/cases"
-        printf '    default: trap();\n    }\n}\n'
+        printf '    default: trap(); return nullptr;\n    }\n}\n'
     } >> "$dir/members.h"
     objects=()
     while read -r id; do

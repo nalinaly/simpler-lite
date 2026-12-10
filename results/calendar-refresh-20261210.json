@@ -1,0 +1,166 @@
+{
+  "date": "2026-12-10",
+  "baseline": "nalinaly/simpler-lite@5d18ef3a65dc8bf146d2d30a1a1666faefc31339",
+  "upstream": "hw-native-sys/simpler@d23b519134cd8ca7999af0a08480d8795acb8570",
+  "toolkit": "9.3.0-beta.1",
+  "device": 0,
+  "job": "task_20261210_163338_298598914989",
+  "shape": {
+    "batch": 16,
+    "dspark": 5,
+    "history_tokens_per_request": 131072,
+    "max_rows": 96
+  },
+  "method": "Each segment restores the frozen first step and excludes two warmups. Ten timed forwards per revision. incore_us spans first business-member entry through last business-member return.",
+  "placement": "PGO worker/block assignment and order from the 2026-12-04 MPMD reference",
+  "members_checked": 775,
+  "steps_checked": [
+    96,
+    52
+  ],
+  "notify_slots": 6,
+  "mix_barriers": 5,
+  "segments": {
+    "A1": {
+      "readings": [
+        {
+          "incore_us": 227.809,
+          "mix_us": 231.54,
+          "stream_us": 252.486
+        },
+        {
+          "incore_us": 229.459,
+          "mix_us": 232.914,
+          "stream_us": 255.554
+        },
+        {
+          "incore_us": 229.182,
+          "mix_us": 232.778,
+          "stream_us": 253.402
+        },
+        {
+          "incore_us": 226.359,
+          "mix_us": 230.02,
+          "stream_us": 251.245
+        },
+        {
+          "incore_us": 225.975,
+          "mix_us": 229.588,
+          "stream_us": 251.36
+        }
+      ],
+      "mean_us": 227.7568
+    },
+    "B1": {
+      "readings": [
+        {
+          "incore_us": 227.387,
+          "mix_us": 230.468,
+          "stream_us": 257.042
+        },
+        {
+          "incore_us": 227.624,
+          "mix_us": 231.496,
+          "stream_us": 259.24
+        },
+        {
+          "incore_us": 226.798,
+          "mix_us": 230.247,
+          "stream_us": 256.787
+        },
+        {
+          "incore_us": 228.612,
+          "mix_us": 231.977,
+          "stream_us": 271.745
+        },
+        {
+          "incore_us": 227.722,
+          "mix_us": 230.876,
+          "stream_us": 258.711
+        }
+      ],
+      "mean_us": 227.6286
+    },
+    "B2": {
+      "readings": [
+        {
+          "incore_us": 231.557,
+          "mix_us": 234.559,
+          "stream_us": 268.958
+        },
+        {
+          "incore_us": 224.403,
+          "mix_us": 227.648,
+          "stream_us": 252.96
+        },
+        {
+          "incore_us": 226.038,
+          "mix_us": 228.98,
+          "stream_us": 255.343
+        },
+        {
+          "incore_us": 224.269,
+          "mix_us": 227.551,
+          "stream_us": 252.918
+        },
+        {
+          "incore_us": 224.452,
+          "mix_us": 227.445,
+          "stream_us": 459.65
+        }
+      ],
+      "mean_us": 226.1438
+    },
+    "A2": {
+      "readings": [
+        {
+          "incore_us": 223.83,
+          "mix_us": 227.443,
+          "stream_us": 250.464
+        },
+        {
+          "incore_us": 224.232,
+          "mix_us": 228.572,
+          "stream_us": 261.02
+        },
+        {
+          "incore_us": 228.718,
+          "mix_us": 232.495,
+          "stream_us": 252.894
+        },
+        {
+          "incore_us": 226.165,
+          "mix_us": 229.93,
+          "stream_us": 254.803
+        },
+        {
+          "incore_us": 228.747,
+          "mix_us": 232.354,
+          "stream_us": 253.936
+        }
+      ],
+      "mean_us": 226.3384
+    }
+  },
+  "mean_us": {
+    "A": {
+      "incore_us": 227.0476,
+      "mix_us": 230.7634,
+      "stream_us": 253.7164
+    },
+    "B": {
+      "incore_us": 226.8862,
+      "mix_us": 230.1247,
+      "stream_us": 279.3354
+    }
+  },
+  "incore_change_percent": -0.07108641535958915,
+  "regenerated_plan_check": {
+    "training_job": "task_20261210_163754_317856217143",
+    "training_device": 2,
+    "replay_job": "task_20261210_163911_321546331282",
+    "replay_device": 2,
+    "cpu_reference_outputs_checked_per_step": 11,
+    "members_verified_against_new_hot_trace": 775
+  }
+}

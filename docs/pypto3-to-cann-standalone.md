@@ -78,9 +78,9 @@ PYTHON
 
 把 `.ll` 放入对应角色的向量函数目录，保留原函数符号以及末尾的数字编号。C2A-full 随仓保存 93 份 `.ll`。独立构建直接由 Bisheng 编译它们。C++ 业务入口在构建时按实现编号重命名，避免多个 `kernel_entry` 冲突。AIC/AIV 分别编译和局部链接，最后合成同一个 MIX ELF。[具体编译和链接命令](../tools/build_kernel.sh)
 
-## 3. 从运行中的 Worker 导出真实 PGO 日历
+## 3. 从热 PGO 的 L2 记录生成日历
 
-在原编译和运行环境兼容的维护机上设置 `SIMPLER_ROOT`、`SIMPLER_CACHE`、`NB_ROOT` 等变量，按[再训练说明](retrain.md)编译 Host 导出扩展。在一个 Worker 中只训练目标 callable 的目标规格。保留 Worker 到导出结束；新建 Worker 会得到另一个缓存。
+在原编译和运行环境兼容的维护机上设置 `SIMPLER_ROOT`、`NB_ROOT` 等变量，按[再训练说明](retrain.md)编译 Host 导出扩展。在一个 Worker 中只训练目标 callable 的目标规格。保存训练命中后的完整 L2，每条记录须含实际物理核、任务编号、逻辑 block 和时钟区间。
 
 ```bash
 "$TRAIN_PY" "$LITE_SRC/tools/build_exporter.py"
@@ -91,7 +91,7 @@ export PYTHONPATH="$LITE_OUT:${PYTHONPATH:-}"
 "$TRAIN_PY" "$LITE_SRC/tools/pack.py" "$LITE_OUT/prepared" "$LITE_OUT/import/trained.bin"
 ```
 
-`train.py` 运行原算子、取得同一 Worker 中该 callable 的槽位，并将实际任务规格交给导出器。`export_plan.cpp` 取出热 `CalendarPlan`，生成含核内顺序、MIX 会合、等待和完成通知的 range calendar。函数和通知先以逻辑编号表示。`pack.py` 补齐张量描述符、标量、工作区和重定位。此时的 `trained.bin` 只用于维护机上的转换与核对。[训练入口](../tools/train.py) · [日历导出](../tools/export_plan.cpp) · [模型打包](../tools/pack.py)
+`train.py` 运行原算子并保存 L2。`calendar_from_trace.py` 提取逐核放置，`export_plan.cpp` 按任务拓扑重建逻辑行并调用主仓生成器，得到含 MIX 会合、硬件屏障、等待和完成通知的日历。函数和通知先以逻辑编号表示。`pack.py` 补齐张量描述符、标量、工作区和重定位。此时的 `trained.bin` 只用于维护机上的转换与核对。[训练入口](../tools/train.py) · [日历导出](../tools/export_plan.cpp) · [模型打包](../tools/pack.py)
 
 ## 4. 生成日历 C++ 并核对
 

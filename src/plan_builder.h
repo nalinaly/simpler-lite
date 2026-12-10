@@ -20,6 +20,7 @@ struct Row {
     Role role;
     uint16_t flags, wait_count;
     uint32_t mix; // 普通 MIX 为会合记录的日历偏移，协作等待行为其分工编号。
+    uint32_t barriers{};
 };
 struct Address {
     AddressKind kind;
@@ -70,18 +71,18 @@ public:
         c.prefetch = prefetch;
         std::copy(entries.begin(), entries.end(), c.function_addresses);
         put(pos, c);
-        bind(pos + offsetof(PercounterCounter, completion_notify_address), notify(slot));
+        if (slot != UINT32_MAX) bind(pos + offsetof(PercounterCounter, completion_notify_address), notify(slot));
         bind(pos + offsetof(PercounterCounter, arguments_address), workspace(args));
     }
     void dispatch(uint32_t task, Role role, uint32_t offset, uint16_t blocks, uint32_t function, uint32_t args,
-                  uint32_t done_slot, uint32_t waits, uint32_t extra) {
+                  uint32_t done_slot, uint32_t waits, uint32_t extra, uint64_t prefetch) {
         auto &d = bindings.at(task).at(role);
         require(!d.blocks && blocks, "任务角色分发重复或为空");
         d = {offset, blocks};
         const size_t pos = control.calendar_offset + offset;
-        put(pos, CalendarDispatch{function + uint64_t{1}, 0, 0, waits, extra});
+        put(pos, CalendarDispatch{function + uint64_t{1}, 0, 0, waits, extra, prefetch, task, {}});
         bind(pos + offsetof(CalendarDispatch, args_address), workspace(args));
-        bind(pos + offsetof(CalendarDispatch, done_add_cmd), notify(done_slot, 8));
+        if (done_slot != UINT32_MAX) bind(pos + offsetof(CalendarDispatch, done_add_cmd), notify(done_slot, 8));
     }
 
     void completion_wait(uint32_t at, uint32_t slot, uint32_t producer, uint32_t target, uint32_t bit) {
@@ -97,18 +98,16 @@ public:
     void extra(uint32_t at, CalendarExecutionExtra x) {
         const size_t pos = control.calendar_offset + at;
         put(pos, x);
-        std::fill(model.image.begin() + pos + offsetof(CalendarExecutionExtra, shell_task_id) +
-                      sizeof(x.shell_task_id),
-                  model.image.begin() + pos + offsetof(CalendarExecutionExtra, shell_add_cmd), 0);
     }
 
     template <size_t N> void range(uint32_t worker, CalendarRange r, const Row (&rows)[N]) {
         require(worker < calendar.worker_count && next_range < calendar.range_count, "核日历区间越界");
         const size_t base = control.calendar_offset;
+        require(r.flags == CALENDAR_RANGE_PLAIN_CALLS, "仅支持普通同步调用区间");
         r.row_count = N;
         const size_t at = base + calendar.range_offset + next_range * sizeof(r);
         put(at, r);
-        std::fill(model.image.begin() + at + offsetof(CalendarRange, pmu_offset) + sizeof(r.pmu_offset),
+        std::fill(model.image.begin() + at + offsetof(CalendarRange, flags) + sizeof(r.flags),
                   model.image.begin() + at + sizeof(r), 0);
         require(worker + 1 >= next_worker, "物理核顺序错误");
         while (next_worker <= worker)
@@ -117,7 +116,10 @@ public:
         for (size_t i = 0; i < N; ++i) {
             const Row &s = rows[i];
             constexpr uint16_t supported = CALENDAR_EXEC_SYNC_START | CALENDAR_EXEC_FANIN | CALENDAR_EXEC_INPUT_OWNER |
-                                           CALENDAR_EXEC_INPUT_FOLLOWER | CALENDAR_EXEC_PACED_WAIT;
+                                           CALENDAR_EXEC_INPUT_FOLLOWER | CALENDAR_EXEC_PACED_WAIT |
+                                           CALENDAR_EXEC_INLINE_WAIT | CALENDAR_EXEC_ZERO_MIX_DELTA |
+                                           CALENDAR_EXEC_PREFETCH_SUCCESSOR | CALENDAR_EXEC_BARRIER_RECEIVE |
+                                           CALENDAR_EXEC_COMPLETION_BARRIER | CALENDAR_EXEC_BARRIER_ONLY_COMPLETION | CALENDAR_EXEC_SINK;
             require(!(s.flags & ~supported), "当前独立 C2A 调度器无法执行此行标志");
             const auto &d = bindings.at(s.task).at(s.role);
             require(s.block < d.blocks && d.offset >= r.binding_offset, "无效的核内任务或 block");
@@ -128,7 +130,7 @@ public:
                 require(delta >= pos, "MIX 会合偏移错误");
                 delta -= pos;
             }
-            put(base + pos, CalendarExecutionRow{d.offset - r.binding_offset, delta, s.block, d.blocks,
+            put(base + pos, CalendarExecutionRow{(d.offset - r.binding_offset) | s.barriers, delta, s.block, d.blocks,
                                                  s.wait_count, static_cast<uint16_t>(s.flags | s.role)});
         }
     }

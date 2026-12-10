@@ -24,7 +24,9 @@ ModelPlan load_model_archive(const std::string &file) {
     in.seekg(0);
     Header h{};
     read(in, &h, sizeof(h));
-    if (std::memcmp(h.magic, "SLITEC01", 8) || h.reserved || !h.slots || h.slots > 2048 || h.inputs != 58 ||
+    if (std::memcmp(h.magic, "SLITEC02", 8))
+        throw std::runtime_error("需要 SLITEC02 日历，请从对应的热 L2 重新导出");
+    if (h.reserved || !h.slots || h.slots > 2048 || h.inputs != 58 ||
         h.members != 775 || h.stride != sizeof(LaneResult) || h.init_bytes > h.total_bytes ||
         h.total_bytes > UINT32_MAX || h.patches > h.init_bytes / 8 || h.stats > h.init_bytes ||
         workers * sizeof(LaneResult) > h.init_bytes - h.stats || h.error > h.init_bytes ||

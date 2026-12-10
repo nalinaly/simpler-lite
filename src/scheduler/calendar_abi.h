@@ -14,13 +14,25 @@
 
 // PGO 导出格式。Host 和 A5 使用同一个结构布局，控制区保留原归档字段位置。
 namespace simpler::percounter {
-inline constexpr uint32_t CALENDAR_COUNT_MASK = 0x00ffffff;
+inline constexpr uint32_t CALENDAR_COUNT_MASK = 0x00ff'ffff;
+
+inline constexpr uint32_t CALENDAR_JOIN_LANE_MASK = 3;
+inline constexpr uint32_t CALENDAR_JOIN_RELEASE_ONLY = 1U << 31;
+
 struct CalendarLocalJoin {
-    uint32_t arrive[3];  // One-based ordinal on the corresponding cluster lane, zero if absent.
-    uint32_t leader_lane;
+    uint32_t arrive[3];    // One-based ordinal on the corresponding cluster lane, zero if absent.
+    uint32_t leader_lane;  // Lane ordinal and optional release-only flag.
 };
 
-// The producer writes the first line and the defer resolver writes the second.
+enum class CalendarBarrierKind : uint32_t { None, Cube, Vector, Mix, CubeToMix, VectorToMix };
+
+inline constexpr bool calendar_barrier_participant(CalendarBarrierKind kind, bool cube) {
+    return kind == CalendarBarrierKind::Mix || kind == CalendarBarrierKind::CubeToMix ||
+           kind == CalendarBarrierKind::VectorToMix ||
+           kind == (cube ? CalendarBarrierKind::Cube : CalendarBarrierKind::Vector);
+}
+
+// Per-core ranges reference shared logical rows and per-invocation bindings.
 struct CalendarRangeHeader {
     uint32_t worker_count;
     uint32_t worker_index_offset;
@@ -30,8 +42,9 @@ struct CalendarRangeHeader {
     uint32_t sample_index_offset;
     uint32_t notify_slots_offset;
     uint32_t notify_slots_count;
-    uint32_t peer_endpoints_offset{0};  // One binding per logical worker when a peer edge exists.
-    uint32_t peer_fanouts_offset{0};    // List of distinct SPMD multicast destination sets.
+    uint32_t barrier_kinds_offset{0};  // Barrier operations in DAG order, including cross-group handoffs.
+    uint32_t barrier_count{0};
+    uint32_t has_deferred_tasks{0};
 };
 
 struct alignas(32) CalendarRange {
@@ -47,39 +60,41 @@ struct alignas(32) CalendarRange {
     uint32_t graph_shell_id;
     uint32_t phase_row_offset;  // Rows on this worker before this range, within this phase.
     uint32_t pmu_offset;        // Optional, per invocation, one cell per packed row.
+    uint32_t flags;
 };
+
+inline constexpr uint32_t CALENDAR_RANGE_PLAIN_CALLS = 1U << 0;
 
 enum : uint16_t {
     CALENDAR_EXEC_ROLE_MASK = 3,
     CALENDAR_EXEC_SYNC_START = 1 << 2,
-    CALENDAR_EXEC_SPMD_DEFER_ONLY = 1 << 3,
+    CALENDAR_EXEC_BARRIER_ONLY_COMPLETION = 1 << 3,  // Host proved this producer publishes no DONE credit.
     CALENDAR_EXEC_CONTROL = 1 << 4,
     CALENDAR_EXEC_SINK = 1 << 5,
     CALENDAR_EXEC_PREDICATE = 1 << 6,
     CALENDAR_EXEC_FANIN = 1 << 7,
     CALENDAR_EXEC_INPUT_OWNER = 1 << 8,
     CALENDAR_EXEC_INPUT_FOLLOWER = 1 << 9,
-    CALENDAR_EXEC_PEER = 1 << 10,
-    CALENDAR_EXEC_SPMD_WAIT = 1 << 11,
-    CALENDAR_EXEC_SPMD_SEND = 1 << 12,
+    CALENDAR_EXEC_INLINE_WAIT = 1 << 10,  // The sole wait is stored in this row's dispatch.
+    // Next row on this worker is an unconditional call with sync-start or barrier receive.
+    // Within a range it can be prefetched. Only a nonzero entry-barrier tag requests a signal.
+    CALENDAR_EXEC_PREFETCH_SUCCESSOR = 1 << 11,
+    CALENDAR_EXEC_ZERO_MIX_DELTA = 1 << 12,
     CALENDAR_EXEC_PACED_WAIT = 1 << 13,
+    CALENDAR_EXEC_BARRIER_RECEIVE = 1 << 14,  // MIX entry on receiving lanes. Handoffs omit task timing.
+    CALENDAR_EXEC_COMPLETION_BARRIER = 1 << 15,
 };
 
+inline constexpr uint16_t CALENDAR_EXEC_SEPARATE_INPUT =
+    CALENDAR_EXEC_BARRIER_RECEIVE | CALENDAR_EXEC_INPUT_OWNER | CALENDAR_EXEC_INPUT_FOLLOWER | CALENDAR_EXEC_FANIN;
+
 struct alignas(16) CalendarExecutionRow {
-    uint32_t dispatch_offset;
-    uint32_t mix_delta;  // Join delta, helper begin, or a follower's input owner ordinal.
+    uint32_t dispatch_and_barriers;  // The aligned binding offset also carries the barrier kinds and release flag.
+    uint32_t mix_delta;              // Join delta, helper begin, or a follower's input owner ordinal.
     uint16_t block_index;
     uint16_t block_count;
     uint16_t wait_count;
     uint16_t flags;
-};
-
-struct alignas(32) CalendarDispatch {
-    uint64_t kernel_entry;
-    uint64_t args_address;
-    uint64_t done_add_cmd;
-    uint32_t waits_offset;
-    uint32_t extra_offset;
 };
 
 inline constexpr uint32_t CALENDAR_PREFETCH_LINE_BYTES = 64;
@@ -90,13 +105,70 @@ struct CalendarArgumentPrefetch {
     uint16_t tensor_bytes;
 };
 
+inline constexpr uint64_t calendar_argument_prefetch_word(CalendarArgumentPrefetch prefetch) {
+    return uint64_t{prefetch.tensor_distance} | (uint64_t{prefetch.argument_bytes} << 32) |
+           (uint64_t{prefetch.tensor_bytes} << 48);
+}
+
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+    inline constexpr CalendarArgumentPrefetch calendar_decode_argument_prefetch(uint64_t word) {
+    return {static_cast<uint32_t>(word), static_cast<uint16_t>(word >> 32), static_cast<uint16_t>(word >> 48)};
+}
+
+struct alignas(16) CalendarWait {
+    uint64_t read_cmd;
+    uint64_t target;
+};
+
+struct alignas(CALENDAR_PREFETCH_LINE_BYTES) CalendarDispatch {
+    uint64_t kernel_entry;
+    uint64_t args_address;
+    uint64_t done_add_cmd;
+    uint32_t waits_offset;
+    uint32_t extra_offset;
+    uint64_t prefetch_word{0};
+    uint32_t profile_task_id{0};  // Keep the L2 task identity on the binding cache line.
+    CalendarWait inline_wait{};
+};
+
+static_assert(offsetof(CalendarDispatch, inline_wait) == 48);
+
+inline constexpr uint32_t CALENDAR_BARRIER_TAG_MASK = 3;
+inline constexpr uint32_t CALENDAR_BARRIER_EXIT_SHIFT = 2;
+// A MIX producer has a same-range successor whose only pending input is this release.
+inline constexpr uint32_t CALENDAR_CUBE_LATE_RELEASE = 1U << 4;
+inline constexpr uint32_t CALENDAR_DISPATCH_OFFSET_MASK = ~(static_cast<uint32_t>(alignof(CalendarDispatch)) - 1);
+static_assert((CALENDAR_DISPATCH_OFFSET_MASK & CALENDAR_CUBE_LATE_RELEASE) == 0);
+
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+    inline constexpr uint32_t calendar_dispatch_offset(uint32_t packed) {
+    return packed & CALENDAR_DISPATCH_OFFSET_MASK;
+}
+
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+    inline constexpr CalendarBarrierKind calendar_decode_barrier(uint32_t tag, bool cube, bool entry) {
+    if (tag == 1) return CalendarBarrierKind::Mix;
+    if (tag == 2) return cube ? CalendarBarrierKind::Cube : CalendarBarrierKind::Vector;
+    if (tag == 3) return cube == entry ? CalendarBarrierKind::VectorToMix : CalendarBarrierKind::CubeToMix;
+    return CalendarBarrierKind::None;
+}
+
 struct CalendarExecutionExtra {
     uint32_t task_id;
     uint32_t local_task_id;
     int32_t shell_task_id;
+    int32_t timing_slot{-1};
     uint64_t shell_add_cmd;
     uint64_t predicate_address;
-    CalendarArgumentPrefetch prefetch;
+    uint32_t barrier_defer_wait_offset{0};
+    uint32_t barrier_defer_wait_count{0};
+    uint32_t may_defer{0};
 };
 
 enum : uint64_t {
@@ -113,11 +185,6 @@ inline constexpr uint32_t CALENDAR_FUSED_FANIN_MAX_PRODUCERS = 4;
 inline constexpr uint32_t CALENDAR_FOLLOWER_DONE_INTERVAL = 64;
 inline constexpr uint32_t CALENDAR_FOLLOWER_FANIN_INTERVAL = 2 * CALENDAR_FOLLOWER_DONE_INTERVAL;
 
-struct alignas(16) CalendarWait {
-    uint64_t read_cmd;
-    uint64_t target;
-};
-
 struct alignas(128) PercounterCounter {
     uint64_t completion_notify_address;
     uint64_t calendar_defer_head;
@@ -127,6 +194,9 @@ struct alignas(128) PercounterCounter {
     uint64_t arguments_address;
     uint64_t predicate_address;
     CalendarArgumentPrefetch prefetch;
+    uint64_t calendar_barrier_defer_pending;
+    uint64_t calendar_barrier_sim_arrived;
+    uint64_t calendar_barrier_sim_entered;
 };
 static_assert(sizeof(PercounterCounter) == 128);
 
@@ -166,10 +236,20 @@ struct alignas(128) PercounterControl {
     uint64_t async_completion_capacity;
     uint64_t scheduler_timeout_cycles;
     uint64_t profiling_level;
+    uint64_t profiling_address;
+    uint64_t profiling_bytes;
     uint64_t profile_buffers_offset;
+    uint64_t graph_profiles_offset;
     uint64_t lane_error_claim;
     uint64_t lane_error_task;
     uint64_t lane_error_detail;
+    uint64_t urma_offset;
+    uint32_t urma_count, urma_pad;
+
+    // The host arms a cold PGO sample; the platform's final callback commits its epoch.
+    // This cache line occupies padding before the shared AICore counters.
+    alignas(64) uint64_t calendar_sample_epoch;
+    uint64_t calendar_sample_completed_epoch;
 
     // Allocation precedes the corresponding block's completed publication.
     // Both counters are monotone; equality after all blocks ran permits exit.
@@ -177,13 +257,14 @@ struct alignas(128) PercounterControl {
     uint64_t async_settled;
     uint64_t aicpu_profile_offset;
     uint64_t task_timing_offset;  // Optional task-timing tail with one private row per lane.
+    uint64_t calendar_indices_address;
+    uint64_t calendar_ranges_address;
+    uint64_t calendar_epoch_address;
     // The host upload clears these before either processor starts, including on replay.
     alignas(64) uint32_t rejected_exit[108];
 };
-
-static_assert(sizeof(PercounterControl) == 896 && offsetof(PercounterControl, calendar_offset) == 160);
-static_assert(offsetof(PercounterControl, lane_error) == 120 && offsetof(PercounterControl, counters_offset) == 96);
-static_assert(sizeof(CalendarRangeHeader) == 40 && sizeof(CalendarRange) == 64);
-static_assert(sizeof(CalendarExecutionRow) == 16 && sizeof(CalendarDispatch) == 32);
-static_assert(sizeof(CalendarExecutionExtra) == 40 && sizeof(CalendarWait) == 16 && sizeof(CalendarLocalJoin) == 16);
-}  // namespace simpler::percounter
+static_assert(offsetof(PercounterControl, calendar_offset) == 160 && offsetof(PercounterControl, lane_error) == 120);
+static_assert(sizeof(CalendarRangeHeader) == 44 && sizeof(CalendarRange) == 64);
+static_assert(sizeof(CalendarExecutionRow) == 16 && sizeof(CalendarDispatch) == 64);
+static_assert(sizeof(CalendarExecutionExtra) == 48 && sizeof(CalendarWait) == 16 && sizeof(CalendarLocalJoin) == 16);
+} // namespace simpler::percounter
